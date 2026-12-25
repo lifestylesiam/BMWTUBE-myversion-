@@ -173,7 +173,7 @@ class Model {
         this.hi = hi;
         this.related = null;
         // a feed on its way was asked in the old language (the service answers it once): asked again when it comes
-        Object.keys(this.feeds).forEach((w) => { if (this.feeds[w].loading) this.feeds[w].again = true; });
+        Object.keys(this.feeds).forEach((w) => { this.feeds[w].okT = 0; if (this.feeds[w].loading) this.feeds[w].again = true; });
         this._changed();
         return this.connected ? this.send(Object.assign({ cmd: 'hello' }, this.hi)) : false;
     }
@@ -266,7 +266,7 @@ class Model {
             f.loading = m.partial === true;                                           // a playlist feed's first page
             f.rest = f.loading; if (f.loading) f.t = Date.now();
             if (m.error) f.error = String(m.error); else {
-                f.error = null; f.items = valid(m.items, m.which === 'wl' ? PL_ITEMS : FEED_MAX);
+                f.error = null; f.saved = false; f.okT = Date.now(); f.items = valid(m.items, m.which === 'wl' ? PL_ITEMS : FEED_MAX);
                 // shelves: none (an older daemon, or a playlist) = the flat list as a grid
                 f.shelves = (Array.isArray(m.shelves) ? m.shelves : []).filter((s) => s && typeof s === 'object')
                     .map((s) => ({ title: String(s.title || ''), items: valid(s.items, SHELF_MAX) })).filter((s) => s.items.length).slice(0, SHELVES);
@@ -410,7 +410,7 @@ class Model {
         if (this.state !== 'playing' && this.state !== 'paused') return false;
         if (this.total > 0) ms = Math.min(ms, Math.max(0, this.total - 1000));
         ms = Math.max(0, Math.round(ms));
-        this.elapsed = ms;
+        this.elapsed = ms; this.seekT = Date.now();
         this._changed();
         return this.send({ cmd: 'seek', ms });
     }
@@ -432,6 +432,15 @@ class Model {
         if (!was || !this.net.online) return;
         this.pending.clear(); this.avPending.clear();
         if (this.onOnline) this.onOnline();
+    }
+    /** feed which as last loaded (weak.js), shown until the service answers; not over one already here */
+    seed(which, p) {
+        if (this.feeds[which] || this.auth.state !== 'signed_in') return false;
+        const shelves = (Array.isArray(p.shelves) ? p.shelves : []).filter((s) => s && typeof s === 'object')
+            .map((s) => ({ title: String(s.title || ''), items: valid(s.items, SHELF_MAX) })).filter((s) => s.items.length).slice(0, SHELVES);
+        this.feeds[which] = { items: valid(p.items, FEED_MAX), shelves: shelves.length ? shelves : null, saved: true };
+        this._changed();
+        return true;
     }
     /** (re)load feed which (home|subs|wl); its items stay shown meanwhile */
     feed(which) {

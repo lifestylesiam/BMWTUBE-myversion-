@@ -35,7 +35,7 @@
   "Auto": "Auto",
   "Fill the screen (crops the video; off: black side bars)": "Llenar la pantalla (recorta el vídeo; no: barras negras laterales)",
   "Video quality": "Calidad de vídeo",
-  "Auto (720p on Wi-Fi, 480p on phone data)": "Auto (720p con Wi-Fi, 480p con datos móviles)",
+  "Auto (up to 720p on Wi-Fi, 480p on phone data)": "Auto (hasta 720p con Wi-Fi, 480p con datos móviles)",
   "480p (less data)": "480p (menos datos)",
   "360p (least data)": "360p (mínimo de datos)",
   "Video while driving - at your own risk, only for a car coded for video in motion (passengers); takes effect once parked": "Vídeo al conducir - bajo tu propio riesgo, solo en un coche codificado para vídeo en marcha (pasajeros); se aplica al aparcar",

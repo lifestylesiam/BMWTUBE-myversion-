@@ -8,6 +8,9 @@ This fork's first version: a new look, and RideTube copes with a lost connection
 - A page that cannot load has a Try again button, and a Library button when videos are downloaded. It also loads again by itself when the internet is back, and every 15 to 60 seconds on a weak signal.
 - A video that is starting when the car goes offline waits for the connection, up to a minute a try, instead of failing after 11 seconds. If it did fail and is still on screen, it starts by itself when the internet is back within 5 minutes.
 - Waiting downloads and missing thumbnails go on as soon as the internet is back.
+- On a slow connection, Auto quality goes down to 480p, then 360p, for the next videos, and up again after two quick starts. A video that stops to buffer twice goes on at the lower quality. A quality you pick yourself is always kept.
+- Home, Subscriptions and Watch later show at once when the app starts, as they were last time, while the new ones load. They are kept on the car, and deleted when you sign out.
+- On a slow connection the page you look at loads before the lists beside it, and a page loaded in the last 10 minutes is not loaded again at every visit.
 - New look: darker blue-grey pages, a clearer tile highlight, rounded progress bars, and placeholder tiles while a page loads.
 - New Accent color setting: Blue (default), Pink (as before) or Red.
 

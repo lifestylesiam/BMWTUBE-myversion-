@@ -1451,6 +1451,7 @@ async function appFrames() {
     if (own) await wp12Frames({ hu, d, disp, car, speed: (v) => speedH({ speedVehicleCentreOfGravity: v }) });
     if (own) await offlineFrames({ hu, d, disp, drawn, texts });
     if (own) await netFrames({ hu, d, disp, drawn, texts, speed: (v) => speedH({ speedVehicleCentreOfGravity: v }) });
+    if (own) await weakFrames({ hu, d, disp, drawn, dir, speed: (v) => speedH({ speedVehicleCentreOfGravity: v }) });
     if (own) await subsFrames({ hu, d, disp, drawn, texts, file, speed: (v) => speedH({ speedVehicleCentreOfGravity: v }) });
     Recorder.prototype.text = ot; Recorder.prototype.fillRect = of;
     d.server.close();
@@ -2040,7 +2041,7 @@ function zhGlyphs() {
     assert.deepStrictEqual(gaps, [], 'Chinese characters missing from ridetube-zh-CN.json');
     console.log('ok   every Chinese character of the catalog is in the atlas');
 }
-Promise.resolve().then(zhGlyphs).then(clientAndModel).then(helloCaps).then(wp5Model).then(wp10Unit).then(appFrames).then(logsModel).then(channelSearch).then(extrasModel).then(subsModel).then(() => process.exit(0), (e) => { console.error('FAIL', e); process.exit(1); });
+Promise.resolve().then(zhGlyphs).then(weakLink).then(clientAndModel).then(helloCaps).then(wp5Model).then(wp10Unit).then(appFrames).then(logsModel).then(channelSearch).then(extrasModel).then(subsModel).then(() => process.exit(0), (e) => { console.error('FAIL', e); process.exit(1); });
 
 // ======== WP10 Search page (apps/jap_ridetube/search.js): the rail's Search, Type a search (parked only), the
 // recent searches (10, newest first, in the settings), Clear, Menu, then the results
@@ -2202,6 +2203,69 @@ async function wp10Frames(x) {
 
 // ======== 0.7.5 the car's internet (cap net): Wi-Fi or Offline said, a failed page's Try again and Library, reloaded and a
 // failed play started again when it is back; nothing repeated while online
+// a slow connection (weak.js): how the level moves, the pages kept, and what the app asks for
+function weakLink() {
+    const { Link, Pages } = require('../../apps/jap_ridetube/weak');
+    const l = new Link(), q = () => l.quality('auto');
+    l.started(7000); l.page(2000); assert.strictEqual(q(), 'auto', 'a normal start');
+    l.started(25000); assert.strictEqual(q(), '480', 'slow'); assert.strictEqual(l.quality('720'), '720', 'picked by hand: kept');
+    l.stalled(); assert.strictEqual(q(), '360'); l.retried(); assert.strictEqual(q(), '360', 'no lower');
+    l.started(6000); l.started(15000); l.started(6000); assert.strictEqual(q(), '360', 'two quick starts in a row it takes');
+    l.started(6000); assert.strictEqual(q(), '480'); l.started(6000); l.started(6000); assert.strictEqual(q(), 'auto');
+    l.started(45000); assert.strictEqual(q(), '360', 'very slow'); const p = new Link(); p.page(9000); p.page(9000); assert.strictEqual(p.level, 1, 'a slow page: one level at most');
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rt-pages-')), 'pages.json'), log = { warn(m) { throw new Error(m); } };
+    const it = (id) => ({ id, title: 'T ' + id, channel: 'C', duration_s: 60 }), a = new Pages(file, log);
+    a.keep('home', { items: [it('KEPTVIDEO01')], shelves: [{ title: 'S', items: [it('KEPTVIDEO01')] }] }); a.keep('hist', { items: [it('KEPTVIDEO02')] }); a._write(); clearTimeout(a.timer);
+    const b = new Pages(file, log); assert.strictEqual(b.get('home').items[0].id, 'KEPTVIDEO01'); assert.strictEqual(b.get('hist'), null, 'History is not kept');
+    const m = new Model(() => true); assert.strictEqual(m.seed('home', b.get('home')), false, 'signed out: nothing shown');
+    m.onMsg({ ev: 'auth', state: 'signed_in' }); assert.ok(m.seed('home', b.get('home')) && m.feeds.home.items.length === 1 && m.feeds.home.shelves.length === 1 && !m.seed('home', b.get('home')), 'shown, once');
+    m.onMsg({ ev: 'feed', which: 'home', items: [] }); assert.deepStrictEqual([m.feeds.home.items.length, m.feeds.home.saved], [0, false], 'the new page replaces it');
+    b._read().home.t = Date.now() - 8 * 86400000; assert.strictEqual(b.get('home'), null, 'too old');
+    fs.writeFileSync(file, '{"home":'); assert.strictEqual(new Pages(file, log).get('home'), null, 'a file cut short');
+    b.clear(); assert.ok(!fs.existsSync(file), 'signed out: deleted');
+    console.log('ok   slow connection: the level, Auto quality, the kept pages');
+}
+async function weakFrames(x) {
+    const { hu, d, drawn, disp, speed, dir } = x, last = (c) => d.cmds(c).slice(-1)[0], realNow = Date.now;
+    const draw = async () => { speed(0); await sleep(100); await drawn(); }, asked = (w) => d.cmds('feed').filter((c) => c.which === w).length;
+    const it = (id) => ({ id, title: 'T ' + id, channel: 'C', duration_s: 600 }), file = path.join(dir, 'pages.json');
+    const st = (o) => d.send(Object.assign({ ev: 'state', state: 'playing', id: 'WEAKVIDEO01' }, o));
+    const quick = async () => { for (let k = 0; k < 4; k++) { st({ state: 'idle' }); st({ state: 'preparing' }); st({}); } st({ state: 'idle' }); await sleep(50); };
+    await quick();   // (the tests before this had slow starts: back to a good connection)
+    d.send({ ev: 'auth', state: 'signed_out' }); await sleep(50);
+    d.send({ ev: 'auth', state: 'signed_in' }); await sleep(50);
+    hu.handlers.BTN_HOME(); await draw();
+    d.send({ ev: 'feed', which: 'home', items: [it('WEAKVIDEO01'), it('WEAKVIDEO02')] }); d.send({ ev: 'feed', which: 'wl', items: [it('WEAKVIDEO03')] });
+    await until(() => { try { return JSON.parse(fs.readFileSync(file)).wl.items.length === 1; } catch (e) { return false; } }, 4000, 'the pages are kept');
+    await draw();
+    hu.ctx.settings.set('quality', 'auto');
+    disp.pageTargets.find((t) => /:WEAKVIDEO01$/.test(t.key)).run();
+    await until(() => (last('play') || {}).id === 'WEAKVIDEO01', 2000, 'played');
+    assert.strictEqual(last('play').quality, 'auto', 'a good connection: the service picks');
+    st({ state: 'preparing' }); st({}); await sleep(50);
+    const nq = d.cmds('quality').length;
+    let skew = 60000; Date.now = () => realNow() + skew;    // (a minute into it)
+    try {
+        st({ buffering: true }); st({}); await sleep(50);
+        assert.strictEqual(d.cmds('quality').length, nq, 'one stall: goes on');
+        st({ buffering: true }); await until(() => d.cmds('quality').length === nq + 1, 2000, 'the second: a lower quality');
+        assert.strictEqual(last('quality').quality, '360');
+        st({}); st({ buffering: true }); st({}); await sleep(50);
+        assert.strictEqual(d.cmds('quality').length, nq + 1, 'once a video');
+    } finally { Date.now = realNow; }
+    d.send({ ev: 'state', state: 'idle' });
+    // slow now: Home was just loaded, so it is not asked again
+    hu.handlers.BTN_SUBS(); await draw();
+    d.send({ ev: 'feed', which: 'subs', items: [] }); d.send({ ev: 'channels', items: [] }); await sleep(50);
+    const nh = asked('home'); hu.handlers.BTN_HOME(); await draw(); await sleep(100);
+    assert.strictEqual(asked('home'), nh, 'slow: a page just loaded is kept');
+    d.send({ ev: 'auth', state: 'signed_out' });
+    await until(() => !fs.existsSync(file), 2000, 'signed out: the kept pages go');
+    d.send({ ev: 'auth', state: 'signed_in' }); await sleep(50);
+    await quick(); await draw();
+    console.log('ok   slow connection: a video that stalls twice goes on lower, a fresh page is kept, sign-out deletes the kept ones');
+}
+
 async function netFrames(x) {
     const { hu, d, disp, drawn, texts, speed } = x;
     const tgt = (k) => disp.pageTargets.find((t) => t.key === k), draw = async () => { speed(0); await sleep(100); await drawn(); };

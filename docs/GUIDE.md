@@ -52,7 +52,7 @@ keeps out of that strip. Health check's width row says which one you have.
   accident, fine or damage. It takes effect only once switched on while the car is parked: pressed while driving,
   the picture stays off until the next stop.
 - **Fill the screen**: off by default (black bars); on, the picture is cropped to fill the screen.
-- **Video quality**: auto (720p on Wi-Fi, 480p on phone data), 720p, 480p or 360p.
+- **Video quality**: auto (up to 720p on Wi-Fi, 480p on phone data; 480p or 360p when videos start slowly), 720p, 480p or 360p.
 - **Show members-only videos**: off by default. A channel can also be hidden from its page.
 - **Show Shorts**: off by default.
 - **SponsorBlock**, per category: skip, show a Skip button, or off.

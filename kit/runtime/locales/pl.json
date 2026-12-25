@@ -35,7 +35,7 @@
  "Auto": "Auto",
  "Fill the screen (crops the video; off: black side bars)": "Wypełnij ekran (przycina obraz; wył.: czarne pasy po bokach)",
  "Video quality": "Jakość wideo",
- "Auto (720p on Wi-Fi, 480p on phone data)": "Auto (720p na Wi-Fi, 480p na danych telefonu)",
+ "Auto (up to 720p on Wi-Fi, 480p on phone data)": "Auto (do 720p na Wi-Fi, 480p na danych telefonu)",
  "480p (less data)": "480p (mniej danych)",
  "360p (least data)": "360p (najmniej danych)",
  "Video while driving - at your own risk, only for a car coded for video in motion (passengers); takes effect once parked": "Wideo w czasie jazdy - na własne ryzyko, tylko w aucie zakodowanym na wideo w ruchu (pasażerowie); działa od następnego postoju",

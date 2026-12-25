@@ -72,6 +72,7 @@ function count(n, one, other, tr) {
 const { setImage } = require('./kit/record');
 const { HMI } = require('./kit/display');
 const Parked = require('./kit/parked');
+const { Link, Pages, KEPT } = require('./weak');
 const { Touchpad, TouchMode, MODE: PAD_MODE } = require('./kit/touchpad');
 const { Ctl, Model, clock, SOCKET, FEEDS, SHELF_MAX, followStoreProxy, driveLock } = require('./yt');
 const { spell } = require('./speller');
@@ -99,6 +100,8 @@ const NAMES = { home: 'Home', subs: 'Subscriptions', wl: 'Watch later', pl: 'Pla
 const FEED_MS = 15000;                                   // a feed with no answer by then is an error on screen
 const PLAY_AGAIN_MS = 300000;                            // a play that failed offline starts by itself when the internet is back within this
 const RETRY_MS = [15000, 30000, 60000];                  // a page that failed on a weak signal is asked for again after these
+const FRESH_MS = 600000;                                 // on a slow connection a page loaded less than this ago is not loaded again
+const STALL_MS = 8000;                                   // a video buffering sooner than this after its start or a seek is no stall
 const SIGNIN_URL = 'https://www.google.com/device';
 const APP_VERSION = String(mgu.SPEC.version).split('-')[0];   // (a localized build's "0.3.12-zh.cn.4": the release's)
 // hello's lang and region (YouTube's hl and gl) follow the car's iDrive language setting ("de_DE" -> de, DE;
@@ -159,19 +162,55 @@ mgu.run({
         const isFeed = (m) => FEEDS.indexOf(m) >= 0;
         // a feed tab (or Playlists): signed in, (re)load it; signed out, ask for a sign-in code (the daemon says the one
         // shown again). A new device flow starts only from here (show), the account button or the page's "tap" - never on its own
+        // a slow connection (weak.js): the pages as last loaded show at once, the page on screen loads before the lists
+        // beside it, and a page just loaded is not loaded again at every visit
+        const link = new Link(), pages = new Pages(path.join(ctx.dataDir, 'pages.json'), log);
+        let startAt = 0;                                 // when the video being prepared was asked for (0: none, or the car was offline)
+        let playedAt = 0, dry = false, stalls = 0, stallId = null;   // the playing video: since when, buffering now, how often it did
+        const load = (which) => {
+            const f = model.feeds[which];
+            if (link.level > 0 && f && !f.saved && !f.error && f.items.length && Date.now() - f.okT < FRESH_MS) return;
+            model.feed(which);
+        };
+        const beside = () => { if (mode === 'home') load('wl'); else if (mode === 'subs') model.loadChannels(); };
+        const watchLink = (m, was) => {
+            if (m.ev === 'state') {
+                const now = Date.now();
+                if (model.state === 'preparing') { if (was !== 'preparing') startAt = now; } else {   // (a quality change starts it again)
+                    if (model.state === 'playing' && startAt) link.started(now - startAt);
+                    startAt = 0;
+                }
+                if (model.state === 'playing' && was !== 'playing') playedAt = now;
+                if (stallId !== model.id) { stallId = model.id; stalls = 0; }
+                const ran = m.buffering === true && !dry && model.state === 'playing' && was === 'playing' && now - Math.max(playedAt, model.seekT || 0) > STALL_MS;
+                dry = m.buffering === true;
+                // it ran dry twice: on Auto, the same video again at a lower quality, from where it is, once
+                if (ran && !model.offline()) {
+                    link.stalled();
+                    if (++stalls === 2 && link.quality(settings.get('quality')) !== String(settings.get('quality') || 'auto')) model.quality(link.quality(settings.get('quality')));
+                }
+            } else if (m.ev === 'retry' && m.id === model.id && !model.offline()) link.retried();
+            else if (m.ev === 'net' && m.online === false) startAt = 0;
+            else if (m.ev === 'auth' && m.state === 'signed_in') KEPT.forEach((w) => { const p = pages.get(w); if (p) model.seed(w, p); });
+            else if (m.ev === 'auth' && m.state === 'signed_out') pages.clear();
+            else if (m.ev === 'feed' && model.feeds[m.which] && !model.feeds[m.which].loading) {
+                if (!m.error) pages.keep(m.which, model.feeds[m.which]);
+                if (link.level > 0 && m.which === mode) beside();
+            }
+        };
         const openFeed = () => {
             if (!isFeed(mode) && mode !== 'pl') return;
             if (model.auth.state !== 'signed_in') { model.authStart(); return; }
             if (mode === 'pl') { model.loadPlaylists(); return; }
-            model.feed(mode);
-            if (mode === 'home') model.feed('wl');
-            if (mode === 'subs') model.loadChannels();                    // Home's last shelf (one request at a time: idempotent)
+            load(mode);
+            if (link.level > 0 && model.feeds[mode].loading) return;     // slow: the lists beside it once it is here (watchLink)
+            beside();                                                     // Home's last shelf (one request at a time: idempotent)
         };
         // the page shown came with an error instead of its videos: that error, else null; retryPage asks for it again
         const pageErr = () => {
             const f = isFeed(mode) ? model.feeds[mode] : mode === 'pl' ? model.pls : mode === 'channel' ? model.chan : mode === 'list' ? model.plist : null;
             if (mode === 'results') return model.searching ? null : model.searchError;
-            return f && !f.loading && !f.items.length && f.error || null;
+            return f && !f.loading && (!f.items.length || f.saved) && f.error || null;
         };
         const retryPage = () => {
             if (mode === 'channel' && model.chan) model.openChannel(model.chan.id, model.chan.title);
@@ -217,7 +256,10 @@ mgu.run({
         ctl.on('up', () => { model.setConnected(true); changed(); });
         ctl.on('down', () => { model.setConnected(false); if (remote) remote.down(); changed(); });
         ctl.on('msg', (m) => {
+            const was = model.state, asked = m.ev === 'feed' && model.feeds[m.which];
+            if (asked && asked.loading && !asked.rest) link.page(Date.now() - asked.t);
             model.onMsg(m);
+            watchLink(m, was);
             if (m.ev === 'hello') model.loop(repeatOn());   // Repeat holds per connection on the service: said again on each hello
             if (remote) remote.onMsg(m);
             if (m.ev === 'error' && m.offline) failedAt = Date.now();
@@ -331,7 +373,7 @@ mgu.run({
             ui.text('MAIN_INFO', s, 0, 'Text', { literal: true });
         }
         info();
-        setInterval(() => { try { model.checkSearch(Date.now(), SEARCH_MS); model.checkFeeds(Date.now(), FEED_MS); model.checkLogs(Date.now(), LOGS_MS); if (ui.isVisible('MAIN')) info(); } catch (e) { log.error('info', e); } }, 1000);
+        setInterval(() => { try { model.checkSearch(Date.now(), SEARCH_MS); if (model.checkFeeds(Date.now(), FEED_MS)) link.page(FEED_MS); model.checkLogs(Date.now(), LOGS_MS); if (ui.isVisible('MAIN')) info(); } catch (e) { log.error('info', e); } }, 1000);
 
         /* ---------- playing ---------- */
         // the decoder's picture size. Full-screen layout: the whole screen, for the full view (ytdec fits, or
@@ -371,7 +413,8 @@ mgu.run({
             nextAt = 0;
             if (model.id === id && model.active()) return;
             playRect = rect();
-            model.play(id, playRect, settings.get('fill') !== false, it, Object.assign({ quality: settings.get('quality'), skip: sbSkip(), noUpscale: true, next: upcoming() }, subsOn() ? { subs: true } : {}));
+            startAt = model.offline() ? 0 : Date.now();
+            model.play(id, playRect, settings.get('fill') !== false, it, Object.assign({ quality: link.quality(settings.get('quality')), skip: sbSkip(), noUpscale: true, next: upcoming() }, subsOn() ? { subs: true } : {}));
         }
         // what plays next, for the cluster's and head-up display's list (the service lists them after the one playing)
         function upcoming() {
@@ -1863,7 +1906,7 @@ mgu.run({
                 skip('ov:ff', cx + (pane ? 180 : 210), 1);
                 // right: Video quality (a press takes the next one; the video starts again there) and zoom (fill crops)
                 const qv = String(settings.get('quality') || 'auto'), fl = settings.get('fill') !== false, qx = SW - (pane ? 260 : 330), zx = SW - (pane ? 110 : 150);
-                ctl('ov:q', qx, cy, 42, () => { const q = QUALITIES[(QUALITIES.indexOf(qv) + 1) % QUALITIES.length]; settings.set('quality', q); model.quality(q); },
+                ctl('ov:q', qx, cy, 42, () => { const q = QUALITIES[(QUALITIES.indexOf(qv) + 1) % QUALITIES.length]; settings.set('quality', q); model.quality(link.quality(q)); },
                     (c) => cv.text(qv === 'auto' ? translate('Auto') : qv + 'p', qx, cy + 8, 22, c, { literal: true, font: 'bold', align: 'center' }));
                 cv.text(translate('Quality'), qx, cy + 76, 22, '#dddddd', { literal: true, align: 'center' });
                 ctl('ov:zoom', zx, cy, 42, () => { settings.set('fill', !fl); model.fill(!fl); }, (c) => {

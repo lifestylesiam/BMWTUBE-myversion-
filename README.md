@@ -84,7 +84,7 @@ Optional Full-width touch and `jap-node22`: [install notes](docs/GUIDE.md#instal
 | Language | Auto (the car's language) or one of the languages above |
 | Video while driving | Off by default. Read the [conditions and disclaimer](docs/GUIDE.md#settings) first |
 | Fill the screen | Off by default (black bars); on crops the picture |
-| Video quality | Auto (720p on Wi-Fi, 480p on phone data), 720p, 480p or 360p |
+| Video quality | Auto (up to 720p on Wi-Fi, 480p on phone data, lower on a slow connection), 720p, 480p or 360p |
 | Show members-only videos | Off by default |
 | Show Shorts | Off by default |
 | SponsorBlock | Per category: skip, show a Skip button, or off |

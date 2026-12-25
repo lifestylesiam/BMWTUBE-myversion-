@@ -97,6 +97,8 @@ const SLOTS = ['BTN_S1', 'BTN_S2', 'BTN_S3', 'BTN_S4', 'BTN_S5', 'BTN_S6'];
 const TABS = ['home', 'subs', 'wl', 'pl'];
 const NAMES = { home: 'Home', subs: 'Subscriptions', wl: 'Watch later', pl: 'Playlists', list: 'Playlist', results: 'Results', hist: 'History', health: 'Health check', remote: 'Phone remote', library: 'Library' };
 const FEED_MS = 15000;                                   // a feed with no answer by then is an error on screen
+const PLAY_AGAIN_MS = 300000;                            // a play that failed offline starts by itself when the internet is back within this
+const RETRY_MS = [15000, 30000, 60000];                  // a page that failed on a weak signal is asked for again after these
 const SIGNIN_URL = 'https://www.google.com/device';
 const APP_VERSION = String(mgu.SPEC.version).split('-')[0];   // (a localized build's "0.3.12-zh.cn.4": the release's)
 // hello's lang and region (YouTube's hl and gl) follow the car's iDrive language setting ("de_DE" -> de, DE;
@@ -165,6 +167,37 @@ mgu.run({
             if (mode === 'home') model.feed('wl');
             if (mode === 'subs') model.loadChannels();                    // Home's last shelf (one request at a time: idempotent)
         };
+        // the page shown came with an error instead of its videos: that error, else null; retryPage asks for it again
+        const pageErr = () => {
+            const f = isFeed(mode) ? model.feeds[mode] : mode === 'pl' ? model.pls : mode === 'channel' ? model.chan : mode === 'list' ? model.plist : null;
+            if (mode === 'results') return model.searching ? null : model.searchError;
+            return f && !f.loading && !f.items.length && f.error || null;
+        };
+        const retryPage = () => {
+            if (mode === 'channel' && model.chan) model.openChannel(model.chan.id, model.chan.title);
+            else if (mode === 'list' && model.plist) model.openPlaylist(model.plist.id, model.plist.title);
+            else if (mode === 'results') { if (model.q) model.search(model.q); } else openFeed();
+            dirty = true;
+        };
+        // the internet is back: the page that failed loads again, and a video that failed for it, still on screen, plays
+        // (within PLAY_AGAIN_MS: sound out of nowhere much later would startle)
+        let failedAt = 0;
+        model.onOnline = () => {
+            log.info('internet: back');
+            if (pageErr()) retryPage();
+            const shows = ui.isVisible('VIEW') && (!ui.hasFocus || ui.hasFocus('VIEW'));
+            if (shows && mode === 'player' && model.state === 'error' && model.errorOffline && Date.now() - failedAt < PLAY_AGAIN_MS) again();
+            else if (browsing()) flash(translate('Back online'));
+        };
+        // a weak signal (no outage to come back from): the failed page shown is asked for again after 15, 30, then every 60 s
+        let retryN = 0, retryAt = 0;
+        setInterval(() => {
+            const e = pageErr(), now = Date.now();
+            if (!e || !/^(feed offline|search offline|No answer from the RideTube service)$/.test(e) || !ui.isVisible('VIEW') || model.offline()) { retryAt = 0; if (!e && !pageLoading()) retryN = 0; return; }
+            if (!retryAt) { retryAt = now + RETRY_MS[Math.min(retryN, RETRY_MS.length - 1)]; return; }
+            if (now >= retryAt) { retryAt = 0; retryN++; retryPage(); }
+        }, 1000);
+        const pageLoading = () => [model.feeds[mode], mode === 'pl' && model.pls, mode === 'channel' && model.chan, mode === 'list' && model.plist].some((f) => f && f.loading) || (mode === 'results' && model.searching);
         const backKey = {};                              // page -> the tile the controller was on when it was left
         let clockSeen = false, clockFrom = 'home';   // the wrong-clock warning: shown once this app session, left from there
         function show(m) {
@@ -187,6 +220,7 @@ mgu.run({
             model.onMsg(m);
             if (m.ev === 'hello') model.loop(repeatOn());   // Repeat holds per connection on the service: said again on each hello
             if (remote) remote.onMsg(m);
+            if (m.ev === 'error' && m.offline) failedAt = Date.now();
             if (m.ev === 'error') log.warn('jap-ridetube-d: ' + m.msg);
             if (m.ev === 'state') log.info('jap-ridetube-d: ' + m.state + (m.id ? ' ' + m.id : ''));
             if (m.ev === 'auth') { log.info('jap-ridetube-d: account ' + m.state); if (m.state === 'signed_in') { if (mode === 'signin') show('home'); openFeed(); } }
@@ -554,6 +588,8 @@ mgu.run({
         // preparing: its percentage, or the network lost and the daemon trying again
         const prepText = () => (model.retry ? message('No connection - trying again ({count})...', { count: model.retry }) : message('Preparing... {percent} %', { percent: Math.round(model.pct || 0) }));
         // a failed play: Try again (the same video, the queue kept)
+        // why a play failed: with the car offline, that (not the service's "timed out")
+        const playErr = () => (model.errorOffline && model.offline() ? translate('No internet connection') : translate('Error: ') + (model.error ? whole(model.error) : translate('playback stopped')));
         const again = () => { if (model.id) play(model.id, model.item(model.id)); };
         /* ---------- SponsorBlock: per category Skip, a Skip button (ask) or Off (Settings) ---------- */
         const SB = [['sponsor', 'sponsor'], ['selfpromo', 'self-promotion'], ['interaction', 'subscribe reminder'], ['intro', 'intro'], ['outro', 'end cards'], ['music_offtopic', 'non-music part']];
@@ -879,7 +915,11 @@ mgu.run({
             return s.slice(0, lo).replace(/\s+$/, '') + '…';     // (no trimEnd on the unit's Node 8)
         };
         const LIT = { literal: true }, LITB = { literal: true, font: 'bold' };
-        const C = { bg: '#0f0f0f', card: '#212121', ph: '#272727', text: '#f1f1f1', dim: '#aaaaaa', red: '#ff3f8e', cyan: '#3ad6ff', amber: '#ffd36b' };   // YouTube's dark greys   // red: the accent (neon pink)
+        // cool dark greys; red: the accent, the Accent color setting's (its name from when it was the only one)
+        const ACCENTS = { blue: '#2f81f7', pink: '#ff3f8e', red: '#f0413e' };
+        const accent = () => ACCENTS[settings.get('accent')] || ACCENTS.blue;
+        const C = { bg: '#0c0e13', card: '#1b1f28', ph: '#222733', text: '#f3f5f8', dim: '#a3abb8', red: accent(), amber: '#ffd36b' };
+        settings.onChange((key) => { if (key === 'accent') { C.red = accent(); dirty = true; } });
         const browsing = () => mode !== 'player';
 
         // thumbs: a pool of picture ids by video, least recently drawn reused (the renderer holds 64 pictures an app)
@@ -950,8 +990,8 @@ mgu.run({
         const tri = (cv, cx, cy, s, c) => cv.quad([[cx - s * 0.38, cy - s / 2], [cx + s * 0.5, cy], [cx - s * 0.38, cy + s / 2], [cx - s * 0.38, cy - s / 2]], c);
         // Try again: a circle arrow (cv.arc's ring, its head at the top)
         const retryGlyph = (cv, cx, cy, r, c) => { cv.arc(cx, cy, r - 5, r, 40, 340, c); cv.quad([[cx - 4, cy - r - 9], [cx + 10, cy - r + 2], [cx - 4, cy - r + 12], [cx - 4, cy - r - 9]], c); };
-        // RideTube's mark: a cyan screen outline with the pink play mark in it
-        const logo = (cv, cx, cy, w) => { cv.strokeRoundRect(cx - w / 2, cy - w * 0.33, w, w * 0.66, w * 0.16, Math.max(3, Math.round(w * 0.06)), C.cyan); tri(cv, cx + w * 0.04, cy, w * 0.32, C.red); };
+        // RideTube's mark: a screen outline with the play mark in it, in the accent
+        const logo = (cv, cx, cy, w) => { cv.strokeRoundRect(cx - w / 2, cy - w * 0.33, w, w * 0.66, w * 0.16, Math.max(3, Math.round(w * 0.06)), C.text); tri(cv, cx + w * 0.04, cy, w * 0.32, C.red); };
 
         // a playlist: three lines and a play mark (the rail's icon, a playlist tile's count)
         const listGlyph = (cv, x, y, s, c) => {
@@ -997,8 +1037,8 @@ mgu.run({
             // above Search); under the HMI's tabs they start below them, as before
             const n = items.length, pitch = cv.own ? bottom / n : Math.min(100, (bottom - 156) / (n - 1));
             items.forEach(([m, name, glyph], i) => {
-                const cx = 62 + RX, cy = cv.own ? Math.round(pitch * (i + 0.5)) - 4 : 96 + Math.round(i * pitch), on = m === sel, bg = on ? '#2c2c2c' : C.bg, c = on ? '#ffffff' : C.dim;
-                if (on) { cv.roundRect(18 + RX, cy - 38, 90, 84, 16, bg); cv.roundRect(18 + RX, cy - 14, 5, 28, 2.5, C.red); }
+                const cx = 62 + RX, cy = cv.own ? Math.round(pitch * (i + 0.5)) - 4 : 96 + Math.round(i * pitch), on = m === sel, bg = on ? C.ph : C.bg, c = on ? '#ffffff' : C.dim;
+                if (on) { cv.roundRect(18 + RX, cy - 38, 90, 84, 16, bg); cv.roundRect(18 + RX, cy - 38, 90, 84, 16, C.red + '40'); cv.roundRect(18 + RX, cy - 20, 6, 48, 3, C.red); }
                 glyph(cv, cx, cy - 8, c, bg);
                 cv.text(fit(cv, translate(name === 'Subscriptions' ? 'Subs' : name === 'Watch later' && dict.Later ? 'Later' : name === 'Library' && dict.Lib ? 'Lib' : name), 18, 90, { literal: true, font: on ? 'bold' : 'label' }), cx, cy + 34, 18, c, { literal: true, align: 'center', font: on ? 'bold' : 'label' });
                 const th = Math.min(84, Math.floor(pitch));     // (more entries: the targets as tall as the pitch, never overlapping)
@@ -1007,7 +1047,7 @@ mgu.run({
         }
 
         // the tile the controller or the touchpad's pointer is on: a lighter card in a white frame, seen at a glance
-        const focusCard = (cv, x, y) => { cv.roundRect(x - 10, y - 10, TW + 20, TILE_H + 16, 18, '#333333'); cv.strokeRoundRect(x - 10, y - 10, TW + 20, TILE_H + 16, 18, 4, '#ffffff'); };
+        const focusCard = (cv, x, y) => { cv.roundRect(x - 10, y - 10, TW + 20, TILE_H + 16, 18, '#2c3342'); cv.roundRect(x - 10, y - 10, TW + 20, TILE_H + 16, 18, C.red + '38'); cv.strokeRoundRect(x - 10, y - 10, TW + 20, TILE_H + 16, 18, 4, '#ffffff'); };
         /* a tile: the 16:9 thumb, its length, two lines of title, the channel and the tile's meta (views, age) */
         function drawTile(cv, r, x, y, key) {
             const cur = r.id === model.id && model.active();
@@ -1019,20 +1059,20 @@ mgu.run({
             else { cv.roundRect(x, y, TW, TH, 12, C.ph); cv.circle(x + TW / 2, y + TH / 2, 30, '#ffffff10'); tri(cv, x + TW / 2 + 2, y + TH / 2, 24, '#ffffff38'); }
             const p = model.pos[r.id];   // watched (here, else on the account): a bar along the thumbnail's foot
             const frac = p ? (p.done ? 1 : Math.min(1, p.ms / p.total)) : r.watched_pct > 0 ? r.watched_pct / 100 : 0;
+            const by = y + TH - (frac > 0 ? 50 : 36);   // the length and LIVE, above the bar
             if (frac > 0) {
-                const pw = Math.max(8, Math.round(TW * frac));
-                cv.fillRect(x, y + TH - 5, TW, 5, '#ffffff55');
-                cv.fillRect(x, y + TH - 5, pw, 5, C.red);
+                cv.roundRect(x + 10, y + TH - 14, TW - 20, 6, 3, '#00000099'); cv.roundRect(x + 10, y + TH - 14, TW - 20, 6, 3, '#ffffff59');
+                cv.roundRect(x + 10, y + TH - 14, Math.max(8, Math.round((TW - 20) * frac)), 6, 3, C.red);
             }
             if (r.live) {
                 const lt = translate('LIVE'), lw = cv.textWidth(lt, 20, LITB) + 16;
-                cv.roundRect(x + TW - 8 - lw, y + TH - 36, lw, 28, 6, '#cc0000');     // YouTube's live red
-                cv.text(lt, x + TW - 16, y + TH - 15, 20, '#ffffff', { literal: true, font: 'bold', align: 'right' });
+                cv.roundRect(x + TW - 8 - lw, by, lw, 28, 6, '#cc0000');     // YouTube's live red
+                cv.text(lt, x + TW - 16, by + 21, 20, '#ffffff', { literal: true, font: 'bold', align: 'right' });
             }
             if (r.duration_s > 0) {
                 const d = clock(r.duration_s * 1000), dw = cv.textWidth(d, 20, LITB) + 16;
-                cv.roundRect(x + TW - 8 - dw, y + TH - 36, dw, 28, 6, '#000000cc');
-                cv.text(d, x + TW - 16, y + TH - 15, 20, '#ffffff', { literal: true, font: 'bold', align: 'right' });
+                cv.roundRect(x + TW - 8 - dw, by, dw, 28, 6, '#000000cc');
+                cv.text(d, x + TW - 16, by + 21, 20, '#ffffff', { literal: true, font: 'bold', align: 'right' });
             }
             if (cur) {
                 cv.strokeRoundRect(x - 2, y - 2, TW + 4, TH + 4, 14, 3, C.red);
@@ -1135,7 +1175,7 @@ mgu.run({
             const c = model.chan;
             if (!model.connected) return say(cv, OFF, OFF2);
             if (!c) return say(cv, translate('Pick a channel in Subscriptions'));
-            if (!c.items.length) return say(cv, c.loading ? message('Loading {name}...', { name: c.title || translate('the channel') }) : c.error === 'feed offline' ? translate('The video service is not reachable - check the car\'s internet connection') : whole(c.error) || translate('No videos on this channel'), c.title || null);
+            if (!c.items.length) return c.loading ? sayLoading(cv, c.title || translate('the channel')) : c.error ? sayErr(cv, c.error, null, c.title || null) : say(cv, translate('No videos on this channel'), c.title || null);
             const hid = hidden.indexOf(c.title) >= 0;
             const tog = { id: '::hide', title: hid ? translate('Show this channel') : translate('Hide this channel'), sub: hid ? translate('Hidden from Home, Subscriptions, Search') : translate('From Home, Subscriptions and Search'),
                 act: () => toggleHidden(c.title), glyph: hid ? SHOW : BLOCK };
@@ -1190,8 +1230,9 @@ mgu.run({
             L.rows.forEach((row, ri) => {
                 const y = ys[ri], shown = vis[ri], n = row.items.length, ty = y + (row.title ? HEAD_H : 0);
                 if (row.title && shown) {
-                    const tw = cv.text(fit(cv, row.title, 30, 1100, LITB), X0, y + 34, 30, '#ffffff', LITB);
-                    if (row.sub) cv.text(row.sub, X0 + tw + 18, y + 34, 22, C.dim, LIT);
+                    cv.roundRect(X0, y + 11, 5, 26, 2.5, C.red);
+                    const tw = cv.text(fit(cv, row.title, 30, 1100, LITB), X0 + 16, y + 34, 30, '#ffffff', LITB);
+                    if (row.sub) cv.text(row.sub, X0 + tw + 34, y + 34, 22, C.dim, LIT);
                 }
                 const max = row.hs ? n - PER_ROW : 0, off = Math.max(0, Math.min(max, st.off[ri] || 0));
                 st.off[ri] = off;
@@ -1199,7 +1240,7 @@ mgu.run({
                 if (cv.own && shown && row.hs) {
                     if (off > 0) after.push(chevron(cv, X0 + 4, ty + TH / 2, -1, () => { st.off[ri] = Math.max(0, off - PER_ROW); dirty = true; }, letter + ':' + ri + ':<'));
                     if (off < max) {
-                        if (!FILL) after.push(() => { for (let k = 0; k < 6; k++) cv.fillRect(W - 108 + k * 16, ty - 10, 16, TILE_H + 16, [15, 15, 15, Math.round(255 * (0.3 + k * 0.14))]); });
+                        if (!FILL) after.push(() => { for (let k = 0; k < 6; k++) cv.fillRect(W - 108 + k * 16, ty - 10, 16, TILE_H + 16, [12, 14, 19, Math.round(255 * (0.3 + k * 0.14))]); });
                         after.push(chevron(cv, W - 48, ty + TH / 2, 1, () => { st.off[ri] = Math.min(max, off + PER_ROW); dirty = true; }, letter + ':' + ri + ':>'));
                     }
                 }
@@ -1262,8 +1303,58 @@ mgu.run({
             if (fill && !RX) { TOP = 12; TW = 342; TH = 192; PITCH = 368; } else if (RX) { TOP = 12; TW = 328; TH = 184; PITCH = 354; } else { TOP = 38; TW = 320; TH = 180; PITCH = 348; }
             TILE_H = TH + 98;
         }
-        function say(cv, msg, sub) {
-            if (browsing()) logo(cv, MID, 200, 76);
+        // the car's internet at the top right: Wi-Fi waves, phone bars, or an amber Offline (cap net; unknown: nothing)
+        const wifiGlyph = (cv, x, y, k, c) => { cv.circle(x, y, 3.5 * k, c); [10, 18, 26].forEach((r) => cv.arc(x, y, (r - 4) * k, r * k, 315, 405, c)); };
+        const barsGlyph = (cv, x, y, c) => [8, 14, 20, 26].forEach((h, i) => cv.roundRect(x - 17 + i * 9, y - h, 6, h, 2, c));
+        const noNet = (cv, x, y, k, c, bg) => { wifiGlyph(cv, x, y, k, c); cv.line(x - 20 * k, y - 27 * k, x + 20 * k, y + 5 * k, 9 * k, bg || C.bg); cv.line(x - 20 * k, y - 27 * k, x + 20 * k, y + 5 * k, 4 * k, c); };
+        function drawNet(cv) {
+            const n = model.net;
+            if (!n || !cv.own) return;
+            if (n.online) {
+                if (vs(mode).sy > 8 || !n.kind) return;   // scrolled: the tiles' place
+                if (n.kind === 'wifi') wifiGlyph(cv, W - 44, TOP + 38, 1, C.dim); else barsGlyph(cv, W - 44, TOP + 40, C.dim);
+                return;
+            }
+            const t = translate('Offline'), w = cv.textWidth(t, 22, LITB) + 78, x = W - 20 - w;
+            cv.roundRect(x, TOP + 4, w, 44, 22, '#4a3a10');
+            noNet(cv, x + 34, TOP + 36, 0.8, '#ffd27a', '#4a3a10');
+            cv.text(t, x + 60, TOP + 34, 22, '#ffd27a', LITB);
+        }
+        // a page that came with an error: why, Try again, and the Library while something is downloaded
+        function sayErr(cv, err, name, sub) {
+            const off = err === 'feed offline', gone = off && model.offline();
+            say(cv, gone ? translate('No internet connection') : off ? OFFLINE : (name ? name + ': ' : '') + whole(err), gone ? translate('RideTube reconnects by itself') : sub, gone);
+            if (!cv.own) return;
+            const btns = [['net:retry', translate('Try again'), retryPage]];
+            if (model.downloaded().length) btns.push(['net:library', translate('Library'), () => show('library')]);
+            const ws = btns.map((b) => Math.max(240, cv.textWidth(b[1], 28, LITB) + 80));
+            let x = MID - (ws.reduce((a, b) => a + b, 0) + (btns.length - 1) * 24) / 2;
+            btns.forEach(([key, t, run], i) => {
+                const f = focusKey === key;
+                cv.roundRect(x, 376, ws[i], 72, 36, f ? '#ffffff' : i ? C.ph : C.red);
+                cv.text(t, x + ws[i] / 2, 422, 28, f ? C.bg : '#ffffff', { literal: true, font: 'bold', align: 'center' });
+                cv.target(x, 376, ws[i], 72, run, key, 36);
+                x += ws[i] + 24;
+            });
+        }
+        // a page on its way: its name over the places its tiles will take
+        function sayLoading(cv, name) {
+            const y = TOP + 10, bottom = H + (cv.own ? cv.extra : 0);
+            cv.roundRect(X0, y + 11, 5, 26, 2.5, C.red);
+            cv.text(fit(cv, message('Loading {name}...', { name }), 30, 1100, LITB), X0 + 16, y + 34, 30, C.dim, LITB);
+            cv.clip(RAIL_W, TOP, W - RAIL_W, bottom - TOP);
+            for (let ty = y + HEAD_H; ty < bottom; ty += TILE_H + GRID_GAP) {
+                for (let i = 0; i < PER_ROW; i++) {
+                    const x = X0 + i * PITCH;
+                    cv.roundRect(x, ty, TW, TH, 12, C.card);
+                    cv.roundRect(x, ty + TH + 16, TW * 0.86, 18, 9, C.card);
+                    cv.roundRect(x, ty + TH + 46, TW * 0.5, 14, 7, C.card);
+                }
+            }
+            cv.noclip();
+        }
+        function say(cv, msg, sub, gone) {
+            if (browsing()) { if (gone) noNet(cv, MID, 222, 2, C.dim); else logo(cv, MID, 200, 76); }
             cv.text(fit(cv, msg, 34, 1360, LIT), browsing() ? MID : W / 2, 290, 34, '#ffffff', { literal: true, align: 'center' });
             if (sub) cv.text(fit(cv, sub, 24, 1360, LIT), browsing() ? MID : W / 2, 336, 24, C.dim, { literal: true, align: 'center' });
         }
@@ -1299,8 +1390,9 @@ mgu.run({
             if (off.length && f && !f.items.length && f.error) return drawPage(cv, off);   // no internet: what is on the car
             const chans = which === 'subs' && model.chans && model.chans.items.length;   // the channels show without the videos
             if ((!f || !f.items.length) && !chans) {
-                return say(cv, !f || f.loading ? message('Loading {name}...', { name: translate(NAMES[which]) }) : f.error === 'feed offline' ? translate('The video service is not reachable - check the car\'s internet connection')
-                    : f.error ? translate(NAMES[which]) + ': ' + whole(f.error) : which === 'wl' ? translate('Nothing in Watch later') : translate('No videos here yet'), which === 'wl' && f && !f.loading && !f.error ? translate('Videos you save for later show here') : null);
+                if (!f || f.loading) return sayLoading(cv, translate(NAMES[which]));
+                if (f.error) return sayErr(cv, f.error, translate(NAMES[which]));
+                return say(cv, which === 'wl' ? translate('Nothing in Watch later') : translate('No videos here yet'), which === 'wl' ? translate('Videos you save for later show here') : null);
             }
             let secs;
             if (which === 'home') {
@@ -1322,8 +1414,9 @@ mgu.run({
             if (a !== 'signed_in') return drawSignIn(cv);
             if (!p || !p.items.length) {
                 if (p && p.error === 'unknown cmd playlists') return say(cv, translate('Playlists need a newer jap-ridetube-d tool on the car'), translate('Update the RideTube service in the MGU Store'));
-                return say(cv, !p || p.loading ? message('Loading {name}...', { name: translate('Playlists') }) : p.error === 'feed offline' ? OFFLINE : p.error ? translate('Playlists') + ': ' + whole(p.error) : translate('No playlists yet'),
-                    p && !p.loading && !p.error ? translate('Playlists you make or save on YouTube show here') : null);
+                if (!p || p.loading) return sayLoading(cv, translate('Playlists'));
+                if (p.error) return sayErr(cv, p.error, translate('Playlists'));
+                return say(cv, translate('No playlists yet'), translate('Playlists you make or save on YouTube show here'));
             }
             drawPage(cv, [{ title: translate('Playlists'), sub: count(p.items.length, '{count} playlist', '{count} playlists'), items: p.items, grid: true, pl: true }]);
         }
@@ -1331,8 +1424,11 @@ mgu.run({
             const p = model.plist;
             if (!model.connected) return say(cv, OFF, OFF2);
             if (!p) return say(cv, translate('Pick a playlist in Playlists'));
-            if (!p.items.length) return say(cv, p.loading ? message('Loading {name}...', { name: p.title || translate('the playlist') }) : p.error === 'feed offline' ? OFFLINE
-                : p.error === 'unknown cmd playlists' ? translate('Playlists need a newer jap-ridetube-d tool on the car') : whole(p.error) || translate('This playlist is empty'), p.title || null);
+            if (!p.items.length) {
+                if (p.loading) return sayLoading(cv, p.title || translate('the playlist'));
+                if (p.error && p.error !== 'unknown cmd playlists') return sayErr(cv, p.error, null, p.title || null);
+                return say(cv, p.error ? translate('Playlists need a newer jap-ridetube-d tool on the car') : translate('This playlist is empty'), p.title || null);
+            }
             // as Watch later: members-only videos (the setting off) and hidden channels left out, and said so
             const vids = shown(p.items), off = p.items.length - vids.length;
             if (!vids.length) return say(cv, message('Nothing to show in {name}', { name: p.title || translate('this playlist') }), count(off, '{count} video hidden: members-only (Settings) or a hidden channel', '{count} videos hidden: members-only (Settings) or a hidden channel'));
@@ -1472,7 +1568,7 @@ mgu.run({
                 if (p > 0) cv.arc(cx, cy - 20, 44, 52, 0, p * 3.6, C.red, { round: true });
                 cv.text(Math.round(p) + '%', cx, cy - 10, 30, '#ffffff', { literal: true, font: 'bold', align: 'center' });
                 cv.text(prepText(), cx, cy + 82, 26, '#dddddd', { literal: true, align: 'center' });
-            } else if (model.state === 'error') mid = translate('Error: ') + (model.error ? whole(model.error) : translate('playback stopped'));
+            } else if (model.state === 'error') mid = playErr();
             else if (!model.active()) mid = model.state === 'ended' ? translate('Finished') : translate('Pick a video on Home or Search');
             else if (noVideo()) mid = translate('Video stops while driving - the sound plays on');
             else if (!cv.place || !gpu()) mid = translate('The picture needs the GPU renderer (mgu-render) - the sound plays');
@@ -1520,9 +1616,9 @@ mgu.run({
             // Repeat: a pill after the chip (pink while on), its target larger than it
             if (canRepeat()) {
                 const rp = repeatOn(), rt = translate(rp ? 'Repeat on' : 'Repeat off'), rw = cv.textWidth(rt, 22, LITB) + 76, rx = x0 + 170 + cw + 24, rf = focusKey === 'ov:repeat';
-                cv.roundRect(rx, top, rw, 40, 20, rf ? '#3ea6ff' : rp ? C.red : C.ph);
-                repeatGlyph(cv, rx + 26, top + 20, '#ffffff', 0.6);
-                cv.text(rt, rx + 46, top + 28, 22, '#ffffff', LITB);
+                cv.roundRect(rx, top, rw, 40, 20, rf ? '#ffffff' : rp ? C.red : C.ph);
+                repeatGlyph(cv, rx + 26, top + 20, rf ? C.bg : '#ffffff', 0.6);
+                cv.text(rt, rx + 46, top + 28, 22, rf ? C.bg : '#ffffff', LITB);
                 tg(rx - 10, top - 16, rw + 20, 72, run(toggleRepeat), 'ov:repeat', 30);
             }
             cv.text(translate('Video returns when parked'), SW - 60, top + 28, 22, '#717171', { literal: true, align: 'right' });
@@ -1540,7 +1636,7 @@ mgu.run({
             for (; i < words.length; i++) { const t = l1 ? l1 + ' ' + words[i] : words[i]; if (l1 && cv.textWidth(t, 44, LITB) > tw) break; l1 = t; }
             [fit(cv, l1, 44, tw, LITB), fit(cv, words.slice(i).join(' '), 44, tw, LITB)].filter(Boolean).forEach((l, k) => cv.text(l, tx, ay + 84 + k * 52, 44, '#ffffff', LITB));
             const chap = model.chapter();
-            if (chap) cv.text(fit(cv, chap, 28, tw, LIT), tx, ay + ah - 6, 28, '#3ea6ff', LIT);
+            if (chap) cv.text(fit(cv, chap, 28, tw, LIT), tx, ay + ah - 6, 28, C.text, LIT);
             // the bar
             const bw = SW - x0 - 60, tot = model.total, ex = model.extras && model.extras.id === model.id ? model.extras : null;
             const at = (ms) => x0 + Math.round(bw * Math.min(1, tot ? ms / tot : 0));
@@ -1551,7 +1647,7 @@ mgu.run({
                 cv.roundRect(x0, by, Math.max(10, at(el) - x0), 10, 5, C.red);
                 if (ex) sbSegs(ex).forEach((g) => cv.fillRect(at(g[0]), by, Math.max(4, at(g[1]) - at(g[0])), 10, sbColor(g)));
                 if (ex) ex.chapters.forEach((k) => { if (k[0] > 0) cv.fillRect(at(k[0]) - 2, by, 4, 10, C.bg); });
-                if (bf) cv.circle(at(el), by + 5, 24, '#3ea6ff');
+                if (bf) cv.circle(at(el), by + 5, 24, '#ffffff');
                 cv.circle(at(el), by + 5, bf || scrub ? 18 : 14, C.red);
                 barT = () => tg(x0 - 10, by - 36, bw + 20, 80, run(() => model.toggle()), 'ov:bar', 0, turnSeek);
                 seekBar = { x0, w: bw, y0: by - 40, y1: by + 50, s: cv.place.scale };
@@ -1561,10 +1657,10 @@ mgu.run({
             } else if (model.state === 'preparing') cv.text(prepText(), x0, by + 50, 26, C.dim, LIT);
             // controls
             const mid = x0 + bw / 2 + 100;                        // four buttons: previous, play, next, Close
-            const big = (key, x, r, light, fn, glyph, hold) => {
+            const big = (key, x, r, main, fn, glyph, hold) => {
                 const f = focusKey === key;
-                cv.circle(x, cy, r, f ? '#3ea6ff' : light ? '#ffffff' : C.ph);
-                glyph(light && !f ? C.bg : '#ffffff');
+                cv.circle(x, cy, r, f ? '#ffffff' : main ? C.red : C.ph);
+                glyph(f ? C.bg : '#ffffff');
                 tg(x - r - 10, cy - r - 10, 2 * r + 20, 2 * r + 20, run(fn), key, r + 10, undefined, hold);
             };
             // -10 s / +10 s; held, previous / next video, as the overlay's
@@ -1595,8 +1691,8 @@ mgu.run({
             const ask = askSeg();
             if (ask) {
                 const tt = translate('Skip ') + translate(sbName(ask[2])), w2 = cv.textWidth(tt, 30, LITB) + 80, f = focusKey === 'ov:sbskip';
-                cv.roundRect(x0, SH - 100, w2, 72, 36, f ? '#3ea6ff' : '#ffffff');
-                cv.text(tt, x0 + 40, SH - 52, 30, f ? '#ffffff' : C.bg, LITB);
+                cv.roundRect(x0, SH - 100, w2, 72, 36, f ? '#ffffff' : C.red);
+                cv.text(tt, x0 + 40, SH - 52, 30, f ? C.bg : '#ffffff', LITB);
                 tg(x0, SH - 100, w2, 72, run(sbJump(ask)), 'ov:sbskip', 36);
             } else if (resumePill(cv, x0, SH - 100, 72, 30, tg, run)) {
                 // (the resume notice)
@@ -1605,7 +1701,7 @@ mgu.run({
                 cv.roundRect(x0, SH - 96, w2, 64, 32, wn ? '#4a3a10' : '#1f3d1f');
                 cv.text(tt, x0 + 30, SH - 54, 26, wn ? '#ffd27a' : '#7ee07e', LIT);
             }
-            if (model.state === 'error') cv.text(fit(cv, translate('Error: ') + (model.error ? whole(model.error) : translate('playback stopped')), 28, bw, LIT), x0, SH - 54, 28, '#ff6b6b', LIT);
+            if (model.state === 'error') cv.text(fit(cv, playErr(), 28, bw, LIT), x0, SH - 54, 28, '#ff6b6b', LIT);
             if (barT) barT();
         }
         let removeArmed = null;   // {id, t}: the player's Downloaded pressed once (ov:dl)
@@ -1731,7 +1827,7 @@ mgu.run({
             // middle: -10 s, play / pause, +10 s (held: previous / next); preparing: the ring with the percentage
             let mid = null;
             if (!model.connected) mid = OFF;
-            else if (model.state === 'error') mid = translate('Error: ') + (model.error ? whole(model.error) : translate('playback stopped'));
+            else if (model.state === 'error') mid = playErr();
             const up = upNext;
             if (up) {
                 mid = message('Up next in {seconds} s: {title}', { seconds: Math.max(1, Math.ceil((nextAt - Date.now()) / 1000)), title: up.title || up.id });
@@ -1928,7 +2024,7 @@ mgu.run({
                 if (l.info) { cv.strokeRoundRect(X, y + 7, 22, 22, 11, 2, C.dim); cv.text('i', X + 11, y + 25, 16, C.dim, { literal: true, font: 'bold', align: 'center' }); }
                 if (l.ts) cv.text(l.ts, X, y + l.size + 4, l.size, C.red, LITB);
                 if (l.t) cv.text(l.t, X + (l.ind || 0), y + l.size + 4, l.size, l.c, l.b ? LITB : LIT);
-                if (l.rep) cv.text(l.rep, X + (l.ind || 0) + (l.t ? cv.textWidth(l.t, l.size, LIT) + 24 : 0), y + l.size + 4, l.size, '#3ea6ff', LITB);   // (a tap opens them)
+                if (l.rep) cv.text(l.rep, X + (l.ind || 0) + (l.t ? cv.textWidth(l.t, l.size, LIT) + 24 : 0), y + l.size + 4, l.size, C.red, LITB);   // (a tap opens them)
             });
             if (last > 0) {   // where it is: a thin bar on the right
                 const th = y1 - y0, kh = Math.max(40, th * (lines.length - last) / lines.length);
@@ -2125,6 +2221,7 @@ mgu.run({
                     if (browsing()) drawRail(cv);
                     if (mode === 'player') drawPlayer(cv); else if (mode === 'channel') drawChannel(cv); else if (mode === 'results') drawResults(cv);
                     else if (mode === 'pl') drawPlaylists(cv); else if (mode === 'list') drawPlaylist(cv); else if (mode === 'logs') drawLogs(cv); else if (mode === 'clock') drawClock(cv); else if (mode === 'risk') drawRisk(cv); else if (mode === 'news') drawNews(cv); else if (PAGES[mode]) PAGES[mode](cv); else drawFeed(cv, isFeed(mode) ? mode : 'home');
+                    if (isFeed(mode) || /^(pl|list|channel|results|library)$/.test(mode)) drawNet(cv);
                     if (browsing() && note && now < note.until) {
                         const nt = note.text, nw = cv.textWidth(nt, 26, LIT) + 60, ny = H + (cv.own ? cv.extra : 0) - 96;
                         cv.roundRect(MID - nw / 2, ny, nw, 64, 32, '#4a3a10');

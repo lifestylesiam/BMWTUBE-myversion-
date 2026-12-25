@@ -26,13 +26,13 @@ const MEDIA_FILES = ['audio.m4a', 'index.bin', 'video.h264'];
 const VIDEO_DIR_MODE = 0o711;
 // thumb.rgba length -> [w, h]: 160x90 in caches from older proxies, 320x180 since 0.1.6
 const THUMB_SIZES = { 57600: [160, 90], 230400: [320, 180] };
-const VERSION = '0.5.15';   // component.json's (test_ytd.js checks): sent with a log report
+const VERSION = '0.5.16';   // component.json's (test_ytd.js checks): sent with a log report
 // the day this build was released (UTC), bumped with VERSION at each release (tools/release.py refuses one in the
 // future). A head unit clock before it is provably wrong: only then does TLS skip the certificate dates (certTime)
 const BUILT = '2026-11-29';
 // what `hello` says this build answers for real. The frozen names: health, related, hist (feed hist|liked), ytdlp,
 // remote, proxy, stream, download (library, download, remove, auto_download). A package adds its name here (through the integrator) once its command works
-const CAPS = ['related', 'hist', 'health', 'remote', 'ytdlp', 'download', 'proxy', 'loop', 'comments', 'summary', 'ask', 'subs', 'subs_toggle'];
+const CAPS = ['related', 'hist', 'health', 'remote', 'ytdlp', 'download', 'proxy', 'loop', 'comments', 'summary', 'ask', 'subs', 'subs_toggle', 'net'];
 const LANG_RE = /^[a-z]{2}$/, REGION_RE = /^[A-Z]{2}$/;   // hello's lang ("ru") and region ("RU")
 // the log relay (send_logs posts <REPORT_URL>/v1/report): the only place reports go. MGU_YT_REPORT_URL or opts.reportUrl override it
 const REPORT_URL = 'https://ridetube-logs.ridetube-relay.workers.dev';
@@ -73,6 +73,9 @@ function defaults() {
         thumbCmd: ['/var/opt/jap-node22/current/bin/node', path.join(here, 'thumb.js')],
         startVideoMs: 6000,  // video fetched ahead before playback starts (later the buffering pause covers a slow link)
         fetchRetryMs: [3000, 8000], // a fetch failing before playback (the network): tried again after these waits
+        netWaitMs: 60000,    // ... with the car offline (its lease gone): each wait lasts until the link is back, this long at most
+        netSettleMs: 500,    // the link just back: its routes get this long before a fetch
+        netTickMs: 1000,     // the lease looked at this often (netTick)
         h264Only: env.MGU_YT_H264 === '1', // internal escape hatch: never VP9 (ytfetch.py --avc1)
         spare: true,         // keep a ytfetch.py serve (yt-dlp loaded) waiting while the app is in use
         warmMs: 600000,      // ... for this long after the app's last command
@@ -1908,6 +1911,8 @@ Daemon.prototype.start = async function () {
     this.ytdlpNext = Date.now() + this.opts.ytdlpFirstMs;
     this.timers.push(setInterval(() => this.guard(() => this.ytdlpTick()), this.opts.tickMs));
     this.timers.push(setInterval(() => this.guard(() => this.downloadTick()), this.opts.tickMs));
+    this.netTick();
+    this.timers.push(setInterval(() => this.guard(() => this.netTick()), this.opts.netTickMs));
     this.keepWarm();
     this.prune();
     // The SOME/IP services may come up after us at boot: retry until the leftover check ran (logged when the reason changes)
@@ -1926,6 +1931,37 @@ Daemon.prototype.start = async function () {
             await sleep(this.opts.someipRetryMs);
         }
     }
+};
+// ---- the car's internet (cap net): the uplink's lease is there while it is online; its interface says Wi-Fi or phone data
+Daemon.prototype.netState = function () {
+    const l = readJson(this.opts.leaseFile);
+    return { online: !!l, kind: l && l.interface ? (/^wlan/.test(String(l.interface)) ? 'wifi' : 'phone') : null };
+};
+Daemon.prototype.sendNet = function (s) { return this.emit(Object.assign({ ev: 'net' }, s || this.netState())); };
+// told to the app on a change; back online, a download waiting out a network failure starts at once. Gone counts from the
+// second look on: a lease read while it is being rewritten is not an outage
+Daemon.prototype.netTick = function () {
+    const s = this.netState(), was = this.net;
+    if (s.online) this.leaseSeen = true;
+    if (!s.online && was && was.online && !this.netGone) { this.netGone = true; return; }
+    this.netGone = false;
+    if (was && was.online === s.online && was.kind === s.kind) return;
+    this.net = s;
+    this.log('internet: ' + (s.online ? s.kind || 'online' : 'offline'));
+    this.sendNet(s);
+    if (s.online && was && !was.online) { this.dlNetAt = 0; this.pumpDownload(); }
+};
+// the wait before a fetch is tried again: ms, but with the car offline until the link is back (netWaitMs at most), so a
+// tunnel does not use the tries up. A car whose lease was never seen (another uplink) waits ms, as before
+Daemon.prototype.netWait = async function (ms, gen) {
+    const online = () => fs.existsSync(this.opts.leaseFile);
+    if (!this.leaseSeen || online()) return sleep(ms);
+    const end = Date.now() + Math.max(ms, this.opts.netWaitMs);
+    while (gen === this.gen && !this.closed && Date.now() < end) {
+        if (online()) return sleep(this.opts.netSettleMs);
+        await sleep(250);
+    }
+    return undefined;
 };
 Daemon.prototype.guard = function (fn) {
     try {
@@ -2160,6 +2196,7 @@ Daemon.prototype.hello = function (m) {
     // WP8: `stream` only where the videos go to RAM (a car without a tmpfs keeps them on flash, as before)
     const caps = CAPS.slice().concat(this.ram ? ['stream'] : []);
     this.emit(Object.assign({ ev: 'hello', service: VERSION, caps: caps }, clk ? { clock: clk } : {}));
+    this.sendNet();
     return this.emit({ ev: 'gemini', set: !!this.geminiKey() });
 };
 // commands of the frozen protocol whose package has not landed: each answers this until its package replaces the body
@@ -3155,7 +3192,7 @@ Daemon.prototype.play = async function (id, rect, fill, at, quality, skip, resto
                 // unlinks info/<id>.json: info/ is the fetch uid's, a symlink there would point the unlink anywhere
                 this.log('fetch ' + id + ': ' + e.message + ' - again in ' + waits[k] + ' ms');
                 this.emit({ ev: 'retry', id: id, n: k + 1, msg: e.message });
-                await sleep(waits[k]);
+                await this.netWait(waits[k], gen);
                 if (gen !== this.gen) return undefined;
             }
         }
@@ -3429,7 +3466,7 @@ Daemon.prototype.resumeFetch = function (id, dir, why) {
     c.fetchAgain = n + 1;
     const gen = this.gen, wait = (this.opts.fetchRetryMs || [])[n] || 0;
     this.log('fetch ' + id + ': ' + why + ' - fetched again in ' + wait + ' ms (' + c.fetchAgain + ' of 2)');
-    sleep(wait).then(() => (gen === this.gen ? this.fetchVideo(id, dir, 'again') : undefined)).catch((e) => { // (could not spawn): as before
+    this.netWait(wait, gen).then(() => (gen === this.gen ? this.fetchVideo(id, dir, 'again') : undefined)).catch((e) => { // (could not spawn): as before
         if (gen !== this.gen) return undefined;
         if (!this.fullReady) return this.failPlayback('fetch: ' + e.message);
         return this.emit({ ev: 'error', msg: 'video incomplete: ' + e.message });
@@ -3488,7 +3525,7 @@ Daemon.prototype.restreamLater = function (why) {
     c.restreamDied = (c.restreamDied || 0) + 1;
     const gen = this.gen, wait = (this.opts.fetchRetryMs || [])[Math.min(c.restreamDied - 1, 1)] || 0;
     this.log('fetch ' + c.id + ': ' + why + ' - the video again in ' + wait + ' ms (' + c.restreamDied + ' of 5)');
-    sleep(wait).then(() => {
+    this.netWait(wait, gen).then(() => {
         if (gen !== this.gen || this.cur !== c || this.fetcher) return;
         this.restream(this.paused || this.headWait ? this.elapsed : this.elapsed + (Date.now() - this.lastTickAt), 'the fetch ended: ' + why);
     }).catch((e) => this.log(e));

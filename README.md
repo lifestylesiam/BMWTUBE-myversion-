@@ -9,10 +9,10 @@ An experimental, unofficial video client for the MGU.
 
 [![Latest release](https://img.shields.io/github/v/release/JustAnotherPU/ridetube?label=release&color=1C69D4)](https://github.com/JustAnotherPU/ridetube/releases/latest)
 [![BMW iDrive 7 (MGU)](https://img.shields.io/badge/BMW-iDrive%207%20%28MGU%29-1C69D4)](#requirements)
-[![MGU Store](https://img.shields.io/badge/install-MGU%20Store-555555)](#install)
+[![MGU Store](https://img.shields.io/badge/install-MGU%20Store-555555)](#install-this-version)
 [![GPL-3.0 licence](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
-[Install](#install) · [Settings](#settings) · [Known limits](#known-limits) · [Guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Write-up](https://everythingpatched.com/posts/ridetube/)
+[Install](#install-this-version) · [Settings](#settings) · [Known limits](#known-limits) · [Guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Write-up](https://everythingpatched.com/posts/ridetube/)
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
@@ -56,7 +56,20 @@ Details: [docs/GUIDE.md](docs/GUIDE.md#features).
 - Installed for you as requirements, so keep their sources in the Store: from the Store's own source, the renderer `mgu-render` 0.6.11 or newer, `mgu-deploy` 0.7.0 and `mgu-python` 1.0.2; from the Store's default `cauliflowermossgrape/idrive7-apps` source, the controller gate `mgu-inputgate` 1.0.0.
 
 
-## Install
+## Install this version
+
+The car builds this version itself from the source here. It replaces the original RideTube app and uses the original's service.
+
+1. If the original RideTube app is installed, remove it in the MGU Store. Keep `jap-ridetube-d`, its service.
+2. In the Store, go to **Settings, Add source**, enter `JustAnotherPU/ridetube` and pick **Releases**. The service comes from there.
+3. Add a second source, `lifestylesiam/BMWTUBE-myversion-`, and pick the branch `main`.
+4. Install **RideTube (BMWTUBE version)**. The Store installs what it needs first.
+
+If the original app is still installed, the Store names this one `jap_ridetube2`, and the service does not accept it.
+
+The connection icon, the reload as soon as the internet is back and the longer wait in a connection drop need changes in the service that are in this repository but not in the published service. With the published one, a page that failed is still tried again after 15, 30 and 60 seconds.
+
+## Install the original
 
 1. In the MGU Store, add the source `JustAnotherPU/ridetube`.
 2. Pick **Releases** when the Store asks what to follow. Type only `owner/repo`: the Store refuses a `:releases` at the end.

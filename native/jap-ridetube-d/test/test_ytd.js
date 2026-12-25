@@ -2833,9 +2833,51 @@ async function main() {
         assert.deepStrictEqual(sent.filter((e) => told.indexOf('"ev":"' + e + '"') < 0), [], 'events sent but not in the README');
     });
 
+    await t('net: told after hello and on a change, a one-look gap ignored; a retry waits for the link, ends with its play; back online the downloads go', async () => {
+        const lease = path.join(tmp, 'net-lease.json'), was = { leaseFile: d.opts.leaseFile, netWaitMs: d.opts.netWaitMs, netSettleMs: d.opts.netSettleMs };
+        const kept = { net: d.net, seen: d.leaseSeen, pump: d.pumpDownload };
+        try {
+            Object.assign(d.opts, { leaseFile: lease, netWaitMs: 1500, netSettleMs: 10 });
+            d.leaseSeen = false; d.net = undefined; d.netGone = false;
+            let t0 = Date.now();
+            await d.netWait(30, d.gen);
+            assert.ok(Date.now() - t0 < 700, 'a lease never seen: the plain wait');
+            fs.writeFileSync(lease, JSON.stringify({ interface: 'wlan0' }));
+            c.clear(); d.netTick();
+            assert.deepStrictEqual(await c.waitFor((x) => x.ev === 'net'), { ev: 'net', online: true, kind: 'wifi' });
+            c.clear(); c.send({ cmd: 'hello', app: '1.0' });
+            assert.deepStrictEqual(await c.waitFor((x) => x.ev === 'net'), { ev: 'net', online: true, kind: 'wifi' }, 'after hello');
+            fs.writeFileSync(lease, JSON.stringify({ interface: 'rmnet0' }));
+            d.netTick();
+            await c.waitFor((x) => x.ev === 'net' && x.kind === 'phone');
+            fs.unlinkSync(lease); d.net = { online: true, kind: 'phone' }; d.netGone = false;
+            d.netTick();
+            assert.strictEqual(d.net.online, true, 'one look without it: not offline yet');
+            d.netTick();
+            await c.waitFor((x) => x.ev === 'net' && x.online === false);
+            t0 = Date.now();
+            await d.netWait(1, d.gen);
+            assert.ok(Date.now() - t0 >= 1400, 'offline: the whole wait');
+            t0 = Date.now();
+            setTimeout(() => fs.writeFileSync(lease, '{}'), 300);
+            await d.netWait(1, d.gen);
+            assert.ok(Date.now() - t0 < 1300, 'the link back: at once');
+            fs.unlinkSync(lease);
+            t0 = Date.now();
+            await d.netWait(1, d.gen - 1);
+            assert.ok(Date.now() - t0 < 500, 'its play gone: no wait');
+            let pumped = 0;
+            d.pumpDownload = () => { pumped++; };
+            d.net = { online: false, kind: null }; d.dlNetAt = Date.now() + 60000;
+            fs.writeFileSync(lease, '{}');
+            d.netTick();
+            assert.deepStrictEqual([d.dlNetAt, pumped], [0, 1], 'the downloads\' wait is over');
+        } finally { Object.assign(d.opts, was); d.net = kept.net; d.leaseSeen = kept.seen; d.pumpDownload = kept.pump; }
+    });
+
     await t('hello: service version and caps; lang / region kept for the connection; a bad one dropped, never refused', async () => {
-        const FROZEN = ['health', 'related', 'hist', 'ytdlp', 'remote', 'proxy', 'stream', 'download', 'loop', 'comments', 'summary', 'ask', 'subs', 'subs_toggle'];
-        assert.deepStrictEqual(CAPS, ['related', 'hist', 'health', 'remote', 'ytdlp', 'download', 'proxy', 'loop', 'comments', 'summary', 'ask', 'subs', 'subs_toggle'], 'what of the protocol answers for real (WP1: related, hist; WP4: health; WP9: remote; WP6: ytdlp; 0.5.0: download; 0.5.3: proxy, store or off; 0.5.8: loop; 0.5.9: comments, summary, ask; subtitles v1: subs; 0.5.15: subs_toggle)');
+        const FROZEN = ['health', 'related', 'hist', 'ytdlp', 'remote', 'proxy', 'stream', 'download', 'loop', 'comments', 'summary', 'ask', 'subs', 'subs_toggle', 'net'];
+        assert.deepStrictEqual(CAPS, ['related', 'hist', 'health', 'remote', 'ytdlp', 'download', 'proxy', 'loop', 'comments', 'summary', 'ask', 'subs', 'subs_toggle', 'net'], 'what of the protocol answers for real (WP1: related, hist; WP4: health; WP9: remote; WP6: ytdlp; 0.5.0: download; 0.5.3: proxy, store or off; 0.5.8: loop; 0.5.9: comments, summary, ask; subtitles v1: subs; 0.5.15: subs_toggle; 0.5.16: net)');
         assert.ok(CAPS.every((x) => FROZEN.indexOf(x) >= 0), 'caps only from the frozen names');
         c.clear();
         c.send({ cmd: 'hello', app: '0.4.0', lang: 'ru', region: 'RU' });

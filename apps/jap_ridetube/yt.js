@@ -158,6 +158,8 @@ class Model {
         this.library = [];           // the downloads (cap download): [{id, title, channel, duration_s, ready, pct?, error?, auto?}]
         this.autoDl = 0;             // the auto-download setting (0: off), told to the daemon on every connect
         this.errorOffline = false;   // the last play error came with no network
+        this.net = null;             // the car's internet (cap net): {online, kind: wifi|phone|null}; null: not known (an older service)
+        this.onOnline = null;        // called when it comes back
         this.rev = 0;                // bumped on every change the screens show
     }
     active() { return ACTIVE.indexOf(this.state) >= 0; }
@@ -178,7 +180,7 @@ class Model {
     setConnected(on) {
         this.connected = on;
         if (on) { this.send(Object.assign({ cmd: 'hello' }, this.hi)); this.send({ cmd: 'status' }); this.send({ cmd: 'auth_status' }); this.send({ cmd: 'positions' }); this.videoOn = null; this._video(); } else {
-            this.caps = []; this.clock = null; this.library = []; this.notes = null; this.ask = null; this.replies = null; this.avPending.clear(); this.moments = null;
+            this.net = null; this.caps = []; this.clock = null; this.library = []; this.notes = null; this.ask = null; this.replies = null; this.avPending.clear(); this.moments = null;
             this.searching = false; this.state = 'idle'; this.pending.clear();
             this.auth = { state: 'unknown', code: null, url: null, msg: null };
             Object.keys(this.feeds).forEach((w) => { this.feeds[w].loading = false; });
@@ -421,6 +423,16 @@ class Model {
         return this.send({ cmd: 'auth' });
     }
     signOut() { return this.auth.state === 'signed_in' ? this.send({ cmd: 'sign_out' }) : false; }
+    /** known to be offline (false while nothing says so) */
+    offline() { return !!this.net && !this.net.online; }
+    /** the car's internet went or came back: back, the pictures asked meanwhile are asked again */
+    ev_net(m) {
+        const was = this.offline();
+        this.net = { online: m.online !== false, kind: m.kind === 'wifi' || m.kind === 'phone' ? m.kind : null };
+        if (!was || !this.net.online) return;
+        this.pending.clear(); this.avPending.clear();
+        if (this.onOnline) this.onOnline();
+    }
     /** (re)load feed which (home|subs|wl); its items stay shown meanwhile */
     feed(which) {
         if (FEEDS.indexOf(which) < 0) return false;

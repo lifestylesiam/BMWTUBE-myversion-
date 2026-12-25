@@ -281,5 +281,13 @@
   "A video with no chapters gets chapters from Ask": "Een video zonder hoofdstukken krijgt hoofdstukken van Vragen",
   "Repeat plays the video again and again": "Herhalen speelt de video steeds opnieuw",
   "The cluster and head-up display show what plays next": "Het instrumentenpaneel en het head-up display tonen wat hierna komt",
-  "In the player, the touchpad shows its pointer and two fingers scroll Comments and Ask": "In de speler toont het touchpad zijn aanwijzer en scrollen twee vingers door Reacties en Vragen"
+  "In the player, the touchpad shows its pointer and two fingers scroll Comments and Ask": "In de speler toont het touchpad zijn aanwijzer en scrollen twee vingers door Reacties en Vragen",
+  "No internet connection": "Geen internetverbinding",
+  "RideTube reconnects by itself": "RideTube maakt vanzelf weer verbinding",
+  "Offline": "Offline",
+  "Back online": "Weer online",
+  "Accent color": "Accentkleur",
+  "Blue": "Blauw",
+  "Pink": "Roze",
+  "Red": "Rood"
 }

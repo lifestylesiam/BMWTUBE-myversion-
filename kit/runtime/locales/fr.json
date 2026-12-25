@@ -282,5 +282,13 @@
   "A video with no chapters gets chapters from Ask": "Une vidéo sans chapitres reçoit des chapitres de Demander",
   "Repeat plays the video again and again": "Répéter relit la vidéo en boucle",
   "The cluster and head-up display show what plays next": "Le combiné et l'affichage tête haute montrent la suite",
-  "In the player, the touchpad shows its pointer and two fingers scroll Comments and Ask": "Dans le lecteur, le pavé tactile montre son pointeur et deux doigts font défiler Commentaires et Demander"
+  "In the player, the touchpad shows its pointer and two fingers scroll Comments and Ask": "Dans le lecteur, le pavé tactile montre son pointeur et deux doigts font défiler Commentaires et Demander",
+  "No internet connection": "Pas de connexion internet",
+  "RideTube reconnects by itself": "RideTube se reconnecte tout seul",
+  "Offline": "Hors ligne",
+  "Back online": "De nouveau en ligne",
+  "Accent color": "Couleur d'accent",
+  "Blue": "Bleu",
+  "Pink": "Rose",
+  "Red": "Rouge"
 }

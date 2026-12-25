@@ -226,6 +226,9 @@ Daemon → app:
 - `{"ev":"hello","service":"0.4.0","caps":[..]}`: the answer to `hello` (above). `"clock":"2026-10-13"` is added
   only while the head unit's clock is wrong (below, "Security notes"): the date the head unit shows. The app then warns
   the driver.
+- `{"ev":"net","online":true,"kind":"wifi"|"phone"|null}`: 0.5.16, cap `net`: the car's internet (the uplink's lease
+  file; `kind` from its interface), after `hello` and on every change. While it is offline a failed fetch waits for the
+  link (a minute at most a try) instead of using its tries up, and a waiting download starts as soon as it is back.
 - `{"ev":"clock","clock":"2026-10-13"|null}`: the clock went wrong, or right again (`null`), after `hello`. Checked at
   each fetch, lookup, request and health check.
 - `{"ev":"state","state":"idle|preparing|playing|paused|ended|error","pct","id","title","buffering"}`; with cap

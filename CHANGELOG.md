@@ -1,5 +1,16 @@
 # Changelog
 
+## App 0.7.5 and service 0.5.16
+
+This fork's first version: a new look, and RideTube copes with a lost connection by itself.
+
+- The car's internet shows at the top right of the pages: Wi-Fi, phone data, or an amber Offline. It needs service 0.5.16.
+- A page that cannot load has a Try again button, and a Library button when videos are downloaded. It also loads again by itself when the internet is back, and every 15 to 60 seconds on a weak signal.
+- A video that is starting when the car goes offline waits for the connection, up to a minute a try, instead of failing after 11 seconds. If it did fail and is still on screen, it starts by itself when the internet is back within 5 minutes.
+- Waiting downloads and missing thumbnails go on as soon as the internet is back.
+- New look: darker blue-grey pages, a clearer tile highlight, rounded progress bars, and placeholder tiles while a page loads.
+- New Accent color setting: Blue (default), Pink (as before) or Red.
+
 ## App 0.7.4 and service 0.5.15
 
 A Subtitles button in the player.

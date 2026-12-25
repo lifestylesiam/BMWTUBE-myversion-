@@ -11,14 +11,14 @@
 module.exports = function healthPage(o) {
     const { model, say, fit, t, C, H, W } = o;   // t: translate; o.message: a sentence with {values}; o.X0 per frame (fill)
     const LIT = { literal: true }, LITB = { literal: true, font: 'bold' };
-    const GREEN = '#35d07f', GREY = '#5c6380';
+    const GREEN = '#35d07f', GREY = '#5c6380', RED = '#e5484d';   // (a failure is red whatever the accent)
     // the service's keys in the order shown (the rows come as each probe ends); others after them, as they came
     const ORDER = ['service', 'node', 'node22', 'python', 'ytdlp', 'uid', 'lease', 'dns', 'tls', 'free', 'audio', 'socket', 'width'];
     const rank = (k) => { const i = ORDER.indexOf(k); return i < 0 ? ORDER.length : i; };
     // "... unknown" (e.g. the socket lock before that package lands): not a failure, a grey dash
     const unknown = (r) => !r.ok && (r.hint || /\bunknown\b/i.test(r.text));   // (hint: a suggestion, not a failure)
     const mark = (cv, x, y, ok, unk) => {
-        cv.circle(x, y, 15, ok ? GREEN : unk ? GREY : C.red);
+        cv.circle(x, y, 15, ok ? GREEN : unk ? GREY : RED);
         if (ok) cv.polyline([[x - 7, y], [x - 2, y + 6], [x + 8, y - 6]], 4, '#ffffff');
         else if (unk) cv.line(x - 7, y, x + 7, y, 4, '#ffffff');
         else { cv.line(x - 6, y - 6, x + 6, y + 6, 4, '#ffffff'); cv.line(x - 6, y + 6, x + 6, y - 6, 4, '#ffffff'); }

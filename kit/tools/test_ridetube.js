@@ -406,6 +406,14 @@ async function appFrames() {
     const hu = headUnit(stage, { dataDir: dir, fresh: true, image: () => Promise.resolve(), log: quiet });
     const disp = hu.display;
     { const pres = disp.present.bind(disp); disp.present = (n, cv, si) => { hu.lastCv = cv; return pres(n, cv, si); }; }
+    // The driving screens are tested with a cap of the test's own (3 km/h), whatever MAX_KMH kit/runtime/parked.js ships:
+    // without a cap no speed reaches them. driveCap = Infinity leaves the shipped check alone (tested below).
+    const ParkedK = require(path.join(hu.kitDir, 'parked')), parkedWatch = ParkedK.watch;
+    let driveCap = 3;
+    ParkedK.watch = function () {
+        const p = parkedWatch.apply(this, arguments);
+        return { speed: p.speed, moving: () => p.moving() || (p.speed() !== null && p.speed() > driveCap) };
+    };
     // parked: the car reads 0 km/h (the video gate counts no speed as moving)
     let speedH = null;
     let batH = null;
@@ -617,6 +625,13 @@ async function appFrames() {
         await hu.loopFn();
         assert.ok(disp.pageTargets.find((t) => t.key === 'ov:rw').w < 300, 'the controller shows it');
         console.log('ok   full-screen player: overlay controls, hides on a tap, a tap or the controller shows it');
+        // the cap as shipped: 50 km/h keeps the picture unless MAX_KMH is under it
+        driveCap = Infinity;
+        speedH({ speedVehicleCentreOfGravity: 50 * 64 });
+        await sleep(300); await hu.loopFn();
+        assert.strictEqual(!!frame().vrect, ParkedK.MAX_KMH >= 50, 'the shipped cap (' + ParkedK.MAX_KMH + ' km/h) at 50 km/h');
+        driveCap = 3;
+        console.log('ok   the shipped speed cap (' + ParkedK.MAX_KMH + ' km/h): the picture at 50 km/h ' + (ParkedK.MAX_KMH >= 50 ? 'stays' : 'goes'));
         // driving: podcast mode - no picture, the big controls always there (no overlay to wake)
         speedH({ speedVehicleCentreOfGravity: 50 * 64 });
         const seeks = d.cmds('seek').length;
@@ -1435,6 +1450,7 @@ async function appFrames() {
     if (own) await wp10Frames({ hu, d, disp, drawn, texts, wp5, speed: (v) => speedH({ speedVehicleCentreOfGravity: v }) });
     if (own) await wp12Frames({ hu, d, disp, car, speed: (v) => speedH({ speedVehicleCentreOfGravity: v }) });
     if (own) await offlineFrames({ hu, d, disp, drawn, texts });
+    if (own) await netFrames({ hu, d, disp, drawn, texts, speed: (v) => speedH({ speedVehicleCentreOfGravity: v }) });
     if (own) await subsFrames({ hu, d, disp, drawn, texts, file, speed: (v) => speedH({ speedVehicleCentreOfGravity: v }) });
     Recorder.prototype.text = ot; Recorder.prototype.fillRect = of;
     d.server.close();
@@ -2182,6 +2198,62 @@ async function wp10Frames(x) {
     speed(0);
     hu.ui.open = oo; hu.ui.text = ot;
     console.log('ok   WP10 search page: from the rail, Clear, typed parked (saved, results, the controller on the first), cancelled, error, nothing found, driving: no keyboard (page and menu), Menu');
+}
+
+// ======== 0.7.5 the car's internet (cap net): Wi-Fi or Offline said, a failed page's Try again and Library, reloaded and a
+// failed play started again when it is back; nothing repeated while online
+async function netFrames(x) {
+    const { hu, d, disp, drawn, texts, speed } = x;
+    const tgt = (k) => disp.pageTargets.find((t) => t.key === k), draw = async () => { speed(0); await sleep(100); await drawn(); };
+    const subs = () => d.cmds('feed').filter((c) => c.which === 'subs').length;
+    d.send({ ev: 'hello', service: '0.5.16', caps: ['download', 'net'] });
+    d.send({ ev: 'auth', state: 'signed_in' });
+    d.send({ ev: 'net', online: false, kind: null });
+    d.send({ ev: 'library', items: [{ id: 'DLREADY0001', title: 'Saved', ready: true }] });
+    d.send({ ev: 'feed', which: 'subs', items: [] }); d.send({ ev: 'channels', items: [] });
+    await sleep(100);
+    hu.handlers.BTN_SUBS(); await draw();
+    d.send({ ev: 'feed', which: 'subs', error: 'feed offline' }); d.send({ ev: 'channels', error: 'feed offline' });
+    await draw();
+    assert.ok(['Offline', 'No internet connection', 'RideTube reconnects by itself'].every((t) => texts.indexOf(t) >= 0), 'offline: ' + texts.join('|'));
+    assert.ok(tgt('net:retry') && tgt('net:library'), 'Try again and Library');
+    let n = subs();
+    tgt('net:retry').run();
+    await until(() => subs() === n + 1, 2000, 'Try again asks for the page');
+    d.send({ ev: 'feed', which: 'subs', error: 'feed offline' }); d.send({ ev: 'channels', error: 'feed offline' });
+    await draw();
+    n = subs();
+    d.send({ ev: 'net', online: true, kind: 'wifi' });
+    await until(() => subs() === n + 1, 2000, 'back online: the page loads by itself');
+    await draw();
+    assert.ok(texts.indexOf('Back online') >= 0 && texts.indexOf('Offline') < 0, 'said: ' + texts.join('|'));
+    d.send({ ev: 'feed', which: 'subs', items: [{ id: 'NETVIDEO001', title: 'Loaded', channel: 'X', duration_s: 60 }] }); d.send({ ev: 'channels', items: [] });
+    await draw();
+    n = subs();
+    d.send({ ev: 'net', online: true, kind: 'phone' });   // Wi-Fi to phone data: nothing to load again
+    await sleep(200);
+    assert.strictEqual(subs(), n, 'a change of link asks nothing');
+    // a video that failed offline, still on screen: plays again; not one that failed for itself
+    await draw();
+    disp.pageTargets.find((t) => /:NETVIDEO001$/.test(t.key)).run();
+    await until(() => (d.cmds('play').slice(-1)[0] || {}).id === 'NETVIDEO001', 2000, 'it plays');
+    const plays = () => d.cmds('play').length;
+    d.send({ ev: 'net', online: false, kind: null });
+    d.send({ ev: 'state', state: 'error', id: 'NETVIDEO001' }); d.send({ ev: 'error', msg: 'fetch: timed out', offline: true });
+    await draw();
+    assert.ok(texts.indexOf('No internet connection') >= 0, 'the player says why: ' + texts.join('|'));
+    let p = plays();
+    d.send({ ev: 'net', online: true, kind: 'wifi' });
+    await until(() => plays() === p + 1, 2000, 'back online: played again');
+    d.send({ ev: 'net', online: false, kind: null });
+    d.send({ ev: 'state', state: 'error', id: 'NETVIDEO001' }); d.send({ ev: 'error', msg: 'fetch: Video unavailable' });
+    await sleep(100); p = plays();
+    d.send({ ev: 'net', online: true, kind: 'wifi' });
+    await sleep(200);
+    assert.strictEqual(plays(), p, 'the video\'s own error: not again');
+    d.send({ ev: 'state', state: 'idle' });
+    hu.handlers.BTN_HOME(); await draw();
+    console.log('ok   0.7.5 internet: Wi-Fi / Offline, Try again, Library, the page and a failed play again by themselves');
 }
 
 // ======== WP12 Controller: every target of every page reached by turning the knob (the kit's own path, Display._ccu),

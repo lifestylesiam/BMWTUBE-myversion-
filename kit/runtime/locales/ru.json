@@ -281,5 +281,13 @@
   "A video with no chapters gets chapters from Ask": "Видео без глав получает главы из «Спросить»",
   "Repeat plays the video again and again": "«Повтор» воспроизводит видео снова и снова",
   "The cluster and head-up display show what plays next": "Приборная панель и проекционный дисплей показывают, что будет дальше",
-  "In the player, the touchpad shows its pointer and two fingers scroll Comments and Ask": "В плеере тачпад показывает указатель, а двумя пальцами можно листать комментарии и «Спросить»"
+  "In the player, the touchpad shows its pointer and two fingers scroll Comments and Ask": "В плеере тачпад показывает указатель, а двумя пальцами можно листать комментарии и «Спросить»",
+  "No internet connection": "Нет подключения к интернету",
+  "RideTube reconnects by itself": "RideTube подключится сам",
+  "Offline": "Нет сети",
+  "Back online": "Снова в сети",
+  "Accent color": "Цвет акцента",
+  "Blue": "Синий",
+  "Pink": "Розовый",
+  "Red": "Красный"
 }

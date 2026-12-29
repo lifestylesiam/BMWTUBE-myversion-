@@ -4,7 +4,7 @@
     {
       "id": "jap_ridetube",
       "kind": "app",
-      "path": "apps/jap_ridetube",
+      "path": "apps/cruisetube",
       "icon": "icon.png",
       "title": "CruiseTube",
       "description": "An unofficial client for YouTube, based on RideTube by JustAnotherPU: new look, accent colors and automatic retry of failed pages. Replaces the original RideTube app and uses its service, so keep the JustAnotherPU/ridetube source in the Store.",

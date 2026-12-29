@@ -65,7 +65,7 @@ This version is called CruiseTube on the car. The car builds it itself from the 
 3. Add a second source, `lifestylesiam/BMWTUBE-myversion-`, and pick the branch `main`.
 4. Install **CruiseTube**. The Store installs what it needs first.
 
-If the original app is still installed, the Store names this one `jap_ridetube2`, and the service does not accept it.
+The service accepts only the app ID `jap_ridetube`, which the original app also has, so only one of the two can be installed. Version 0.7.7 and older could be installed as `jap_ridetube2` and then said the service is not running: remove it and install the newest version.
 
 The connection icon, the reload as soon as the internet is back and the longer wait in a connection drop need changes in the service that are in this repository but not in the published service. With the published one, a page that failed is still tried again after 15, 30 and 60 seconds.
 

@@ -6,7 +6,7 @@ Paths and commands below are from the repository root.
 
 | Path | |
 |---|---|
-| `apps/jap_ridetube` | the app (Node 8, the iDrive's own app runtime) |
+| `apps/cruisetube` | the app (Node 8, the iDrive's own app runtime) |
 | `kit/` | the idrive7-apps app kit, trimmed to the modules RideTube uses |
 | `native/jap-ridetube-d` | the service on the car: player, fetcher, account, search, thumbnails |
 | `native/ytdec` | the H.264 decoder that draws into the renderer's video layer |
@@ -46,7 +46,7 @@ The app's menus come in the languages listed in the [README](../README.md). To a
 2. Keep every `{placeholder}` as it is. A key with `|` in it is a plural: write the singular and the plural form,
    separated by `|`.
 3. Keep the rail names (Home, Subs, Later, Playlists, History) short: each has about 90 pixels.
-4. Add the language to the Language setting in `apps/jap_ridetube/app.json`: its code and its own name
+4. Add the language to the Language setting in `apps/cruisetube/app.json`: its code and its own name
    (`["sv", "Svenska"]`).
 5. Run `node kit/tools/test_runtime.js`. It checks that every string has a row, that the placeholders match and
    that the fonts have every letter.

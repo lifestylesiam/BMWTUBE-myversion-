@@ -1,5 +1,9 @@
 # Changelog
 
+## App 0.7.8
+
+Fixed "The RideTube service (jap-ridetube-d) is not running" with the service installed: while the original's source was in the Store too, the Store installed this app as `jap_ridetube2`, which the service refuses. The app's folder is now `apps/cruisetube`, not its ID, so the Store always installs it as `jap_ridetube`. Remove an installed 0.7.7 or older first.
+
 ## App 0.7.7
 
 This fork has its own name and icon: CruiseTube, a steering wheel with a play mark. The service keeps the name RideTube.

@@ -335,8 +335,17 @@ def manifest_for(spec):
     return {'proxies': proxies, 'services': PLATFORM_SERVICES}
 
 
+def app_dir(app_id):
+    """The folder of the app: apps/<id>, else the one whose app.json has that id (apps/cruisetube: mgu-repo.json)."""
+    for d in [app_id] + sorted(os.listdir(APPS)):
+        f = os.path.join(APPS, d, 'app.json')
+        if os.path.exists(f) and json.load(open(f, encoding='utf-8')).get('id', d) == app_id:
+            return os.path.join(APPS, d)
+    raise SystemExit('no app ' + app_id + ' in ' + APPS)
+
+
 def make_icon(spec, out):
-    src = os.path.join(APPS, spec['id'], 'icon.png')
+    src = os.path.join(app_dir(spec['id']), 'icon.png')
     if os.path.exists(src):
         shutil.copy(src, out)
         return
@@ -391,7 +400,7 @@ def build_start_widget(spec, app_id, icon_src, out):
 
 
 def build(app_id, language='en'):
-    spec = json.load(open(os.path.join(APPS, app_id, 'app.json'), encoding='utf-8'))
+    spec = json.load(open(os.path.join(app_dir(app_id), 'app.json'), encoding='utf-8'))
     spec = localize_spec(spec, language)
     spec.setdefault('id', app_id)
     ver = spec['version']
@@ -437,7 +446,7 @@ def build(app_id, language='en'):
     json.dump({'rhmiLoadingEnabled': True, 'entryPointLoadingEnabled': True, 'settings': {app_id: spec.get('config', {})}},
               open(os.path.join(src, 'config', 'base.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
     # app code
-    adir = os.path.join(APPS, app_id)
+    adir = app_dir(app_id)
     fetch_assets(adir, spec.get('assets', []))
     for f in os.listdir(adir):
         if f.endswith('.js'):
@@ -596,7 +605,8 @@ def main():
     parser.add_argument('--language', choices=languages(), default='en')
     parser.add_argument('apps', nargs='*')
     args = parser.parse_args()
-    ids = args.apps or sorted(d for d in os.listdir(APPS) if os.path.exists(os.path.join(APPS, d, 'app.json')))
+    ids = args.apps or sorted(json.load(open(os.path.join(APPS, d, 'app.json'), encoding='utf-8')).get('id', d)
+                              for d in os.listdir(APPS) if os.path.exists(os.path.join(APPS, d, 'app.json')))
     for i in ids:
         build(i, args.language)
 

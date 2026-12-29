@@ -1,8 +1,8 @@
 {
   "id": "jap_ridetube",
-  "title": "RideTube",
-  "description": "Video in the car: an unofficial client for YouTube. Your Home, Subscriptions, Watch later, History and playlists (signed in on the car), search, channels and chapters; the sound through the car's media player, the picture only while parked (a podcast view while driving). Needs the jap-ridetube-d tool.",
-  "version": "0.7.6",
+  "title": "CruiseTube",
+  "description": "Video in the car: an unofficial client for YouTube, based on RideTube by JustAnotherPU. Your Home, Subscriptions, Watch later, History and playlists (signed in on the car), search, channels and chapters; the sound through the car's media player, the picture only while parked (a podcast view while driving). Needs the jap-ridetube-d tool.",
+  "version": "0.7.7",
   "license": "GPL-3.0-or-later",
   "vendor": "custom",
   "loggingId": "OAA6",
@@ -35,7 +35,7 @@
     {
       "name": "VIEW",
       "kind": "canvas",
-      "title": "RideTube",
+      "title": "CruiseTube",
       "hmi": false,
       "fill": true,
       "bg": "#0c0e13",
@@ -65,7 +65,7 @@
     {
       "name": "MAIN",
       "kind": "menu",
-      "title": "RideTube search",
+      "title": "CruiseTube search",
       "settings": true,
       "items": [
         [

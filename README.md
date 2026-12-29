@@ -58,12 +58,12 @@ Details: [docs/GUIDE.md](docs/GUIDE.md#features).
 
 ## Install this version
 
-The car builds this version itself from the source here. It replaces the original RideTube app and uses the original's service.
+This version is called CruiseTube on the car. The car builds it itself from the source here. It replaces the original RideTube app and uses the original's service.
 
 1. If the original RideTube app is installed, remove it in the MGU Store. Keep `jap-ridetube-d`, its service.
 2. In the Store, go to **Settings, Add source**, enter `JustAnotherPU/ridetube` and pick **Releases**. The service comes from there.
 3. Add a second source, `lifestylesiam/BMWTUBE-myversion-`, and pick the branch `main`.
-4. Install **RideTube (BMWTUBE version)**. The Store installs what it needs first.
+4. Install **CruiseTube**. The Store installs what it needs first.
 
 If the original app is still installed, the Store names this one `jap_ridetube2`, and the service does not accept it.
 

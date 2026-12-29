@@ -1381,7 +1381,7 @@ async function appFrames() {
     // OK (or any page) closes it; the menu's info line says it while it lasts; nothing from a service that never says
     {
         const WARN = 'Security warning', tgt = (k) => disp.pageTargets.find((x) => x.key === k);
-        const MSG = 'The head unit\'s clock is wrong (it says 2026-10-13). RideTube is skipping the certificate date check so videos still play. While the clock is wrong, the security of the app and of your car can be compromised. Set the car\'s date and time to fix it.';
+        const MSG = 'The head unit\'s clock is wrong (it says 2026-10-13). CruiseTube is skipping the certificate date check so videos still play. While the clock is wrong, the security of the app and of your car can be compromised. Set the car\'s date and time to fix it.';
         const infos = [], ut = hu.ui.text;
         hu.ui.text = function (n, t) { if (n === 'MAIN_INFO') infos.push(String(t)); return ut.apply(this, arguments); };
         hu.handlers.BTN_HOME();
@@ -2059,7 +2059,7 @@ async function wp7Frames(x) {
 // the English words of RideTube's strings (tests/test_runtime.js's list): none may show while Russian is chosen
 function rideTubeWords() {
     const ru = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'runtime', 'locales', 'ru.json'), 'utf8'));
-    const keep = /^(ridetube|youtube|jap|ridetube|mgu|store|render|gpu|sponsorblock|sponsor|ajay|app|github|wi|fi|shorts|google|com|device|cc|by|nc|sa|p|s|v|query|name|count|percent|title|seconds|time|date|soc|limit|error|www|https|ok|full|width|touch)$/;   // (full, width, touch: the Store tool Full-width touch, named in English)
+    const keep = /^(ridetube|cruisetube|youtube|jap|ridetube|mgu|store|render|gpu|sponsorblock|sponsor|ajay|app|github|wi|fi|shorts|google|com|device|cc|by|nc|sa|p|s|v|query|name|count|percent|title|seconds|time|date|soc|limit|error|www|https|ok|full|width|touch)$/;   // (full, width, touch: the Store tool Full-width touch, named in English)
     const out = new Set();
     Object.keys(ru).forEach((k) => k.split(/[^A-Za-z]+/).forEach((w) => { w = w.toLowerCase(); if (w.length > 1 && !keep.test(w)) out.add(w); }));
     return out;
@@ -2311,7 +2311,7 @@ async function netFrames(x) {
     hu.handlers.BTN_SUBS(); await draw();
     d.send({ ev: 'feed', which: 'subs', error: 'feed offline' }); d.send({ ev: 'channels', error: 'feed offline' });
     await draw();
-    assert.ok(['Offline', 'No internet connection', 'RideTube reconnects by itself'].every((t) => texts.indexOf(t) >= 0), 'offline: ' + texts.join('|'));
+    assert.ok(['Offline', 'No internet connection', 'CruiseTube reconnects by itself'].every((t) => texts.indexOf(t) >= 0), 'offline: ' + texts.join('|'));
     assert.ok(tgt('net:retry') && tgt('net:library'), 'Try again and Library');
     let n = subs();
     tgt('net:retry').run();

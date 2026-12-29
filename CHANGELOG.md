@@ -1,5 +1,9 @@
 # Changelog
 
+## App 0.7.7
+
+This fork has its own name and icon: CruiseTube, a steering wheel with a play mark. The service keeps the name RideTube.
+
 ## App 0.7.6 and service 0.5.17
 
 This fork's first version: a new look, and RideTube copes with a lost connection by itself.

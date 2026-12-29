@@ -6,8 +6,8 @@
       "kind": "app",
       "path": "apps/jap_ridetube",
       "icon": "icon.png",
-      "title": "RideTube (BMWTUBE version)",
-      "description": "A modified RideTube, an unofficial client for YouTube: new look, accent colors and automatic retry of failed pages. Replaces the original RideTube app and uses its service, so keep the JustAnotherPU/ridetube source in the Store.",
+      "title": "CruiseTube",
+      "description": "An unofficial client for YouTube, based on RideTube by JustAnotherPU: new look, accent colors and automatic retry of failed pages. Replaces the original RideTube app and uses its service, so keep the JustAnotherPU/ridetube source in the Store.",
       "requires": {
         "jap-ridetube-d": "0.5.16",
         "mgu-render": "0.6.11",

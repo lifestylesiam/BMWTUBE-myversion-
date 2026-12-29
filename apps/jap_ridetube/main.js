@@ -112,8 +112,8 @@ const helloLang = (lang, hmi, auto) => {
     const car = carLocale(hmi), l = String(lang).split('-')[0];
     return car ? { lang: auto ? car.lang : l, region: car.region } : { lang: l };
 };
-const CLOCK_MSG = 'The head unit\'s clock is wrong (it says {date}). RideTube is skipping the certificate date check so videos still play. While the clock is wrong, the security of the app and of your car can be compromised. Set the car\'s date and time to fix it.';
-const RISK_MSG = 'Video while driving is only for passengers, in a car coded for video in motion. The driver must never watch it. Follow the law where you drive. You use this setting at your own risk: the authors of RideTube are not responsible for any misuse, accident, fine or damage.';
+const CLOCK_MSG = 'The head unit\'s clock is wrong (it says {date}). CruiseTube is skipping the certificate date check so videos still play. While the clock is wrong, the security of the app and of your car can be compromised. Set the car\'s date and time to fix it.';
+const RISK_MSG = 'Video while driving is only for passengers, in a car coded for video in motion. The driver must never watch it. Follow the law where you drive. You use this setting at your own risk: the authors of CruiseTube are not responsible for any misuse, accident, fine or damage.';
 const LOGS_MS = 45000;                                   // a log report with no answer by then failed (the service gives up at 31 s)
 const LOGS_ERR = { closed: 'Log reporting is closed for now', busy: 'Too many reports right now - try again later',
     offline: 'No connection - try again later', failed: 'Sending failed - try again later', old: 'Sending logs needs a newer jap-ridetube-d tool on the car' };
@@ -1041,8 +1041,8 @@ mgu.run({
         const tri = (cv, cx, cy, s, c) => cv.quad([[cx - s * 0.38, cy - s / 2], [cx + s * 0.5, cy], [cx - s * 0.38, cy + s / 2], [cx - s * 0.38, cy - s / 2]], c);
         // Try again: a circle arrow (cv.arc's ring, its head at the top)
         const retryGlyph = (cv, cx, cy, r, c) => { cv.arc(cx, cy, r - 5, r, 40, 340, c); cv.quad([[cx - 4, cy - r - 9], [cx + 10, cy - r + 2], [cx - 4, cy - r + 12], [cx - 4, cy - r - 9]], c); };
-        // RideTube's mark: a screen outline with the play mark in it, in the accent
-        const logo = (cv, cx, cy, w) => { cv.strokeRoundRect(cx - w / 2, cy - w * 0.33, w, w * 0.66, w * 0.16, Math.max(3, Math.round(w * 0.06)), C.text); tri(cv, cx + w * 0.04, cy, w * 0.32, C.red); };
+        // CruiseTube's mark: a steering wheel's rim with the play mark in it, in the accent
+        const logo = (cv, cx, cy, w) => { const r = w * 0.4, t = Math.max(3, Math.round(w * 0.08)); cv.arc(cx, cy, r - t, r, 0, 360, C.text); tri(cv, cx + w * 0.04, cy, w * 0.32, C.red); };
 
         // a playlist: three lines and a play mark (the rail's icon, a playlist tile's count)
         const listGlyph = (cv, x, y, s, c) => {
@@ -1374,7 +1374,7 @@ mgu.run({
         // a page that came with an error: why, Try again, and the Library while something is downloaded
         function sayErr(cv, err, name, sub) {
             const off = err === 'feed offline', gone = off && model.offline();
-            say(cv, gone ? translate('No internet connection') : off ? OFFLINE : (name ? name + ': ' : '') + whole(err), gone ? translate('RideTube reconnects by itself') : sub, gone);
+            say(cv, gone ? translate('No internet connection') : off ? OFFLINE : (name ? name + ': ' : '') + whole(err), gone ? translate('CruiseTube reconnects by itself') : sub, gone);
             if (!cv.own) return;
             const btns = [['net:retry', translate('Try again'), retryPage]];
             if (model.downloaded().length) btns.push(['net:library', translate('Library'), () => show('library')]);
@@ -1660,13 +1660,13 @@ mgu.run({
         function drawPodcast(cv, SW, SH, LX, tg, run, live) {
             cv.fillRect(0, 0, SW, SH, C.bg);
             const x0 = LX + 46, top = 40, ch = model.channel || (model.item(model.id) || {}).channel;
-            cv.text('RideTube', x0, top + 30, 34, '#ffffff', LITB);
+            cv.text('CruiseTube', x0, top + 30, 34, '#ffffff', LITB);
             const chip = translate('Podcast mode · driving'), cw = cv.textWidth(chip, 22, LIT) + 40;
-            cv.roundRect(x0 + 170, top, cw, 40, 20, C.ph);
-            cv.text(chip, x0 + 170 + cw / 2, top + 28, 22, C.dim, { literal: true, align: 'center' });
+            cv.roundRect(x0 + 200, top, cw, 40, 20, C.ph);
+            cv.text(chip, x0 + 200 + cw / 2, top + 28, 22, C.dim, { literal: true, align: 'center' });
             // Repeat: a pill after the chip (pink while on), its target larger than it
             if (canRepeat()) {
-                const rp = repeatOn(), rt = translate(rp ? 'Repeat on' : 'Repeat off'), rw = cv.textWidth(rt, 22, LITB) + 76, rx = x0 + 170 + cw + 24, rf = focusKey === 'ov:repeat';
+                const rp = repeatOn(), rt = translate(rp ? 'Repeat on' : 'Repeat off'), rw = cv.textWidth(rt, 22, LITB) + 76, rx = x0 + 200 + cw + 24, rf = focusKey === 'ov:repeat';
                 cv.roundRect(rx, top, rw, 40, 20, rf ? '#ffffff' : rp ? C.red : C.ph);
                 repeatGlyph(cv, rx + 26, top + 20, rf ? C.bg : '#ffffff', 0.6);
                 cv.text(rt, rx + 46, top + 28, 22, rf ? C.bg : '#ffffff', LITB);

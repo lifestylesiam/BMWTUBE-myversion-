@@ -1,10 +1,10 @@
 # Changelog
 
-## App 0.7.5 and service 0.5.16
+## App 0.7.6 and service 0.5.17
 
 This fork's first version: a new look, and RideTube copes with a lost connection by itself.
 
-- The car's internet shows at the top right of the pages: Wi-Fi, phone data, or an amber Offline. It needs service 0.5.16.
+- The car's internet shows at the top right of the pages: Wi-Fi, phone data, or an amber Offline. It needs service 0.5.17.
 - A page that cannot load has a Try again button, and a Library button when videos are downloaded. It also loads again by itself when the internet is back, and every 15 to 60 seconds on a weak signal.
 - A video that is starting when the car goes offline waits for the connection, up to a minute a try, instead of failing after 11 seconds. If it did fail and is still on screen, it starts by itself when the internet is back within 5 minutes.
 - Waiting downloads and missing thumbnails go on as soon as the internet is back.
@@ -13,6 +13,17 @@ This fork's first version: a new look, and RideTube copes with a lost connection
 - On a slow connection the page you look at loads before the lists beside it, and a page loaded in the last 10 minutes is not loaded again at every visit.
 - New look: darker blue-grey pages, a clearer tile highlight, rounded progress bars, and placeholder tiles while a page loads.
 - New Accent color setting: Blue (default), Pink (as before) or Red.
+- With RideTube 0.7.5 below merged in. A video that YouTube refused is played again only on another connection, not each time the same one drops and comes back.
+
+## App 0.7.5 and service 0.5.16
+
+RideTube recovers by itself when the car changes connection, and the picture stays with the sound.
+
+- When YouTube refuses the connection as a bot and the car then moves to another one (other Wi-Fi, another phone), RideTube asks YouTube again within a few seconds. The refused video starts by itself, once, if its error is still on the screen and less than 2 minutes old, and the downloads go on. If the same connection drops and comes back, it does so once every 10 minutes at most. YouTube still decides which connections it refuses, so this does not lift the block on the first one.
+- A download that YouTube refuses this way stays in the queue and is tried again after 10 minutes. Before, that video was marked as failed for good and the next one was asked for at once. Seen in log report QEX87E.
+- The message for a refused connection now suggests other Wi-Fi or another phone, and is translated. With downloads on the car, the screen also says that they still play.
+- The picture no longer runs ahead of the sound when the car holds the sound for a while. Before, it could come back up to a minute and a half ahead, freeze, then restart after about 10 seconds. Seen in log reports RG5PU8 and C82BLP.
+- After a refusal, the service stops looking videos up ahead of time for 10 minutes, or until a video plays. The log now shows those refused lookups, why the first lookup of a video failed, and the kind of connection that was refused (Wi-Fi, an iPhone hotspot, not Wi-Fi, a proxy), never its address.
 
 ## App 0.7.4 and service 0.5.15
 

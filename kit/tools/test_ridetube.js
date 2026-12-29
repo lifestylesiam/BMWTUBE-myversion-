@@ -686,6 +686,38 @@ async function appFrames() {
         assert.strictEqual(d.cmds('play').slice(-1)[0].quality, 'auto', 'the Video quality setting goes with each play');
         assert.strictEqual(d.cmds('play').slice(-1)[0].noUpscale, true, 'frames at the video\'s own size (service 0.5.6 --no-upscale)');
         assert.deepStrictEqual(d.cmds('play').slice(-1)[0].skip, ['sponsor', 'selfpromo', 'interaction', 'intro'], 'and the SponsorBlock categories skipped');
+        // YouTube refused the connection, the car is on another one: that video again by itself, once until it plays
+        const BOT = 'fetch: YouTube is blocking this connection as a bot: try another network (Wi-Fi or another phone)';
+        const failed = (msg) => { d.send({ ev: 'state', state: 'error', id: 'aaa', title: 'Song' }); d.send({ ev: 'error', msg, offline: true }); };
+        const plays = () => d.cmds('play').length;
+        let nBot = plays();
+        failed('fetch: boom'); d.send({ ev: 'net_changed' }); await sleep(200);
+        assert.strictEqual(plays(), nBot, 'another error: left alone');
+        failed(BOT); d.send({ ev: 'net_changed' });
+        await until(() => plays() === nBot + 1, 2000, 'played again on the other connection');
+        assert.strictEqual(d.cmds('play').slice(-1)[0].id, 'aaa');
+        failed(BOT); d.send({ ev: 'net_changed' }); await sleep(200);
+        assert.strictEqual(plays(), nBot + 1, 'refused there too: no loop');
+        d.send({ ev: 'state', state: 'playing', id: 'aaa', title: 'Song' }); d.send({ ev: 'net_changed' }); await sleep(200);
+        assert.strictEqual(plays(), nBot + 1, 'playing: left alone');
+        failed(BOT); d.send({ ev: 'net_changed' });
+        await until(() => plays() === nBot + 2, 2000, 'it had played since: once more');
+        const fresh = () => { d.send({ ev: 'state', state: 'playing', id: 'aaa', title: 'Song' }); failed(BOT); };
+        fresh(); await sleep(200);
+        const now = Date.now;
+        Date.now = () => now() + 121000;
+        try { d.send({ ev: 'net_changed' }); await sleep(200); } finally { Date.now = now; }
+        assert.strictEqual(plays(), nBot + 2, 'an error over 2 minutes old: left alone');
+        hu.handlers.BTN_LIST();
+        fresh(); d.send({ ev: 'net_changed' }); await sleep(200);
+        assert.strictEqual(plays(), nBot + 2, 'on another page: left alone');
+        hu.handlers.BTN_NOW();
+        const seen = hu.ui.isVisible;
+        hu.ui.isVisible = () => false;
+        try { fresh(); d.send({ ev: 'net_changed' }); await sleep(200); } finally { hu.ui.isVisible = seen; }
+        assert.strictEqual(plays(), nBot + 2, 'the app not on the screen: left alone');
+        fresh(); d.send({ ev: 'net_changed' });
+        await until(() => plays() === nBot + 3, 2000, 'back on the player: played again');
         d.send({ ev: 'state', state: 'playing', id: 'aaa', title: 'Song' }); d.send({ ev: 'time', elapsed: 21000, total: 200000 });
         speedH({ speedVehicleCentreOfGravity: 0 });
         await sleep(300); await hu.loopFn();
@@ -2201,7 +2233,7 @@ async function wp10Frames(x) {
     console.log('ok   WP10 search page: from the rail, Clear, typed parked (saved, results, the controller on the first), cancelled, error, nothing found, driving: no keyboard (page and menu), Menu');
 }
 
-// ======== 0.7.5 the car's internet (cap net): Wi-Fi or Offline said, a failed page's Try again and Library, reloaded and a
+// ======== 0.7.6 the car's internet (cap net): Wi-Fi or Offline said, a failed page's Try again and Library, reloaded and a
 // failed play started again when it is back; nothing repeated while online
 // a slow connection (weak.js): how the level moves, the pages kept, and what the app asks for
 function weakLink() {
@@ -2270,7 +2302,7 @@ async function netFrames(x) {
     const { hu, d, disp, drawn, texts, speed } = x;
     const tgt = (k) => disp.pageTargets.find((t) => t.key === k), draw = async () => { speed(0); await sleep(100); await drawn(); };
     const subs = () => d.cmds('feed').filter((c) => c.which === 'subs').length;
-    d.send({ ev: 'hello', service: '0.5.16', caps: ['download', 'net'] });
+    d.send({ ev: 'hello', service: '0.5.17', caps: ['download', 'net'] });
     d.send({ ev: 'auth', state: 'signed_in' });
     d.send({ ev: 'net', online: false, kind: null });
     d.send({ ev: 'library', items: [{ id: 'DLREADY0001', title: 'Saved', ready: true }] });
@@ -2315,9 +2347,16 @@ async function netFrames(x) {
     d.send({ ev: 'net', online: true, kind: 'wifi' });
     await sleep(200);
     assert.strictEqual(plays(), p, 'the video\'s own error: not again');
+    // refused by YouTube: the same connection gone and back is no reason to ask again; another one (net_changed) is, once
+    d.send({ ev: 'state', state: 'error', id: 'NETVIDEO001' }); d.send({ ev: 'error', msg: 'fetch: YouTube is blocking this connection as a bot: try another network (Wi-Fi or another phone)', offline: true });
+    d.send({ ev: 'net', online: false, kind: null }); await sleep(50); d.send({ ev: 'net', online: true, kind: 'wifi' });
+    await sleep(200);
+    assert.strictEqual(plays(), p, 'refused, the same connection back: not again');
+    d.send({ ev: 'net_changed' });
+    await until(() => plays() === p + 1, 2000, 'another connection: played again');
     d.send({ ev: 'state', state: 'idle' });
     hu.handlers.BTN_HOME(); await draw();
-    console.log('ok   0.7.5 internet: Wi-Fi / Offline, Try again, Library, the page and a failed play again by themselves');
+    console.log('ok   0.7.6 internet: Wi-Fi / Offline, Try again, Library, the page and a failed play again by themselves');
 }
 
 // ======== WP12 Controller: every target of every page reached by turning the knob (the kit's own path, Display._ccu),

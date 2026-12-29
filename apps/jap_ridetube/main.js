@@ -219,13 +219,13 @@ mgu.run({
             dirty = true;
         };
         // the internet is back: the page that failed loads again, and a video that failed for it, still on screen, plays
-        // (within PLAY_AGAIN_MS: sound out of nowhere much later would startle)
+        // (within PLAY_AGAIN_MS: sound out of nowhere much later would startle; one YouTube refused waits for net_changed)
         let failedAt = 0;
         model.onOnline = () => {
             log.info('internet: back');
             if (pageErr()) retryPage();
             const shows = ui.isVisible('VIEW') && (!ui.hasFocus || ui.hasFocus('VIEW'));
-            if (shows && mode === 'player' && model.state === 'error' && model.errorOffline && Date.now() - failedAt < PLAY_AGAIN_MS) again();
+            if (shows && mode === 'player' && model.state === 'error' && model.errorOffline && !model.errorBot && Date.now() - failedAt < PLAY_AGAIN_MS) again();
             else if (browsing()) flash(translate('Back online'));
         };
         // a weak signal (no outage to come back from): the failed page shown is asked for again after 15, 30, then every 60 s
@@ -255,11 +255,19 @@ mgu.run({
         let remote = null;   // the phone remote page (cap remote; below, with the other pages)
         ctl.on('up', () => { model.setConnected(true); changed(); });
         ctl.on('down', () => { model.setConnected(false); if (remote) remote.down(); changed(); });
+        let netAgain = null;   // the refused video played again by itself: once, until it plays
         ctl.on('msg', (m) => {
             const was = model.state, asked = m.ev === 'feed' && model.feeds[m.which];
-            if (asked && asked.loading && !asked.rest) link.page(Date.now() - asked.t);
+            if (asked && asked.loading && !asked.rest && m.which === mode && !model.offline()) link.page(Date.now() - asked.t);
             model.onMsg(m);
             watchLink(m, was);
+            if (m.ev === 'state' && m.state === 'playing') netAgain = null;
+            // another connection than the one YouTube refused: that video again, if its error is still on the screen and under
+            // 2 minutes old (later, sound starting by itself would surprise the driver)
+            if (m.ev === 'net_changed' && model.state === 'error' && Date.now() - model.errorBot < 120000 && model.id && netAgain !== model.id && mode === 'player' && ui.isVisible('VIEW') && (!ui.hasFocus || ui.hasFocus('VIEW'))) {
+                netAgain = model.id;
+                again();
+            }
             if (m.ev === 'hello') model.loop(repeatOn());   // Repeat holds per connection on the service: said again on each hello
             if (remote) remote.onMsg(m);
             if (m.ev === 'error' && m.offline) failedAt = Date.now();
@@ -373,7 +381,7 @@ mgu.run({
             ui.text('MAIN_INFO', s, 0, 'Text', { literal: true });
         }
         info();
-        setInterval(() => { try { model.checkSearch(Date.now(), SEARCH_MS); if (model.checkFeeds(Date.now(), FEED_MS)) link.page(FEED_MS); model.checkLogs(Date.now(), LOGS_MS); if (ui.isVisible('MAIN')) info(); } catch (e) { log.error('info', e); } }, 1000);
+        setInterval(() => { try { model.checkSearch(Date.now(), SEARCH_MS); if (model.checkFeeds(Date.now(), FEED_MS) && !model.offline()) link.page(FEED_MS); model.checkLogs(Date.now(), LOGS_MS); if (ui.isVisible('MAIN')) info(); } catch (e) { log.error('info', e); } }, 1000);
 
         /* ---------- playing ---------- */
         // the decoder's picture size. Full-screen layout: the whole screen, for the full view (ytdec fits, or

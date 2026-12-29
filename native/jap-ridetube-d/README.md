@@ -226,11 +226,16 @@ Daemon → app:
 - `{"ev":"hello","service":"0.4.0","caps":[..]}`: the answer to `hello` (above). `"clock":"2026-10-13"` is added
   only while the head unit's clock is wrong (below, "Security notes"): the date the head unit shows. The app then warns
   the driver.
-- `{"ev":"net","online":true,"kind":"wifi"|"phone"|null}`: 0.5.16, cap `net`: the car's internet (the uplink's lease
+- `{"ev":"net","online":true,"kind":"wifi"|"phone"|null}`: 0.5.17, cap `net`: the car's internet (the uplink's lease
   file; `kind` from its interface), after `hello` and on every change. While it is offline a failed fetch waits for the
   link (a minute at most a try) instead of using its tries up, and a waiting download starts as soon as it is back.
 - `{"ev":"clock","clock":"2026-10-13"|null}`: the clock went wrong, or right again (`null`), after `hello`. Checked at
   each fetch, lookup, request and health check.
+- `{"ev":"net_changed"}`: the car is on another connection than the one YouTube refused as a bot (the lease's interface,
+  address or router, a lease gone and back, the proxy setting; looked at every 5 s; sent only while that refusal's 10-minute
+  hold lasts). The hold ends and the queued downloads go on; the app plays the refused video again, once,
+  if its error is on the screen and under 2 minutes old. The refused connection gone and back with the same address counts
+  once per 10 minutes.
 - `{"ev":"state","state":"idle|preparing|playing|paused|ended|error","pct","id","title","buffering"}`; with cap
   `stream`, `"stored":"ram|flash"` too while a video is loaded: where it is held (below, "Videos in RAM").
 - `{"ev":"time","elapsed","total"}` (ms, ≤ 4/s).
